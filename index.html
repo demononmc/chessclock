@@ -123,6 +123,9 @@ h1 .w{max-width:100%;overflow-wrap:anywhere}
 .chip{background:var(--sec);color:var(--onsec);border-radius:99px;padding:10px 22px;font-weight:700;font-size:1.2rem}
 @media (max-height:600px){.card{padding:12px 16px}.card .av{width:48px;height:48px;font-size:28px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden}
+.panel{grid-area:1/1;min-width:0;padding:2px}
+#settings{touch-action:pan-y;overflow-x:hidden}
 </style>
 
 <main id="home" class="screen"></main>
@@ -183,10 +186,11 @@ function stagger(el){el.classList.add('anim');el.querySelectorAll('.wrap>*:not(.
 
 /* ---------- settings ---------- */
 let draft={name:'',pic:0,photo:'',id:null},lastTab='';
+const TABS=[['players','Players'],['scores','Scores'],['welcome','Welcome'],['options','Options']];
 function settings(tab){
   const el=$('#settings');
   let h=`<div class="wrap"><div class="top"><h1 style="margin:0;font-size:2rem">Settings</h1><button class="pill" id="back">Done</button></div>
-  <div class="tabs">${[['players','Players'],['scores','Scoresheet'],['options','Options']].map(([k,n])=>`<button data-tab="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}</div>`;
+  <div class="tabs">${TABS.map(([k,n])=>`<button data-tab="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}</div><div id="stage"><div class="panel">`;
   if(!saveOK)h+=`<p class="note">This browser is blocking storage, so changes last only until you close the page.</p>`;
   if(tab==='players'){
     h+=`<h2>Who's playing</h2>${[0,1].map(i=>`<div class="row" style="margin-bottom:8px"><span style="width:54px">${['White','Black'][i]}</span><select class="field" data-seat="${i}" style="flex:1"><option value="">Guest</option>${S.profiles.map(p=>`<option value="${p.id}" ${S.seat[i]===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>`).join('')}
@@ -199,16 +203,19 @@ function settings(tab){
     const st=S.profiles.map(p=>{let w=0,d=0,l=0;for(const g of S.games){const i=g.ids.indexOf(p.id);if(i<0)continue;if(g.r===2)d++;else if(g.r===i)w++;else l++}return{p,w,d,l,pts:w+d/2}}).sort((a,b)=>b.pts-a.pts||a.l-b.l);
     h+=st.length?`<table><tr><th>Player</th><th>W</th><th>D</th><th>L</th><th>Pts</th></tr>${st.map(s=>`<tr><td>${esc(s.p.name)}</td><td>${s.w}</td><td>${s.d}</td><td>${s.l}</td><td><b>${s.pts}</b></td></tr>`).join('')}</table>`:'<p class="note">Add player profiles to see standings.</p>';
     h+=`<h2>Games</h2>${S.games.map((g,i)=>`<div class="item"><div>${esc(g.n[0])} vs ${esc(g.n[1])}<br><small>${g.r===2?'½–½':g.r===0?'1–0':'0–1'} · ${g.tc} · ${g.moves} moves · ${new Date(g.at).toLocaleDateString()}</small></div><button class="del" data-delg="${i}">Delete</button></div>`).join('')||'<p class="note">Finished games you save will show up here.</p>'}`;
+  }else if(tab==='welcome'){
+    h+=`<h2>Welcome screen</h2><input class="field" id="ogreet" maxlength="40" value="${esc(S.greet)}" aria-label="Greeting" style="width:100%">
+    <div class="picks">${PIECES.map(c=>`<button type="button" data-piece="${c}" aria-pressed="${S.piece===c}" style="background:var(--sec)">${c}&#xFE0E;</button>`).join('')}</div>`;
   }else{
     h+=`<label class="item"><div>Flip the top clock<br><small>For players sitting face to face</small></div><input type="checkbox" id="oflip" ${S.flip?'checked':''}></label>
     <label class="item"><div>Press sound</div><input type="checkbox" id="osound" ${S.sound?'checked':''}></label>
-    <h2>Welcome screen</h2><input class="field" id="ogreet" maxlength="40" value="${esc(S.greet)}" aria-label="Greeting" style="width:100%">
-    <div class="picks">${PIECES.map(c=>`<button type="button" data-piece="${c}" aria-pressed="${S.piece===c}" style="background:var(--sec)">${c}&#xFE0E;</button>`).join('')}</div>
     <p class="note">Profiles and scores are saved only on this device.</p>`;
   }
-  el.innerHTML=h+'</div>';
+  const ix=t=>TABS.findIndex(x=>x[0]===t);
+  const old=!el.hidden&&tab!==lastTab&&!calm()?el.querySelector('.panel'):null,dir=Math.sign(ix(tab)-ix(lastTab));
+  el.innerHTML=h+'</div></div></div>';
   el.classList.remove('anim');
-  if(el.hidden||tab!==lastTab)stagger(el);
+  if(el.hidden)stagger(el);
   lastTab=tab;
   show('settings');
   const all=(q,f)=>el.querySelectorAll(q).forEach(f);
@@ -230,7 +237,25 @@ function settings(tab){
   all('[data-piece]',b=>b.onclick=()=>{S.piece=b.dataset.piece;save();settings(tab)});
   if($('#oflip'))$('#oflip').onchange=e=>{S.flip=e.target.checked;save()};
   if($('#osound'))$('#osound').onchange=e=>{S.sound=e.target.checked;save()};
+  if(old){
+    old.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));old.inert=true;
+    const now=el.querySelector('.panel'),o={duration:360,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'};
+    $('#stage').append(old);
+    now.animate([{transform:`translateX(${dir*105}%)`},{transform:'none'}],o);
+    old.animate([{transform:'none'},{transform:`translateX(${-dir*105}%)`}],{...o,fill:'forwards'}).onfinish=()=>old.remove();
+  }
 }
+
+/* swipe between settings tabs */
+let touch=null;
+$('#settings').addEventListener('touchstart',e=>{touch=e.touches.length===1&&!e.target.closest('input,select')?[e.touches[0].clientX,e.touches[0].clientY]:null},{passive:true});
+$('#settings').addEventListener('touchend',e=>{
+  if(!touch)return;
+  const dx=e.changedTouches[0].clientX-touch[0],dy=e.changedTouches[0].clientY-touch[1];touch=null;
+  if(Math.abs(dx)<60||Math.abs(dx)<1.5*Math.abs(dy))return;
+  const next=TABS[TABS.findIndex(x=>x[0]===lastTab)+(dx<0?1:-1)];
+  if(next){e.preventDefault();settings(next[0])}
+});
 
 /* ---------- clock ---------- */
 let lastPress=-1e4,G=null,timer=null,ac=null,busy=false,lock=null;
