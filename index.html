@@ -138,6 +138,48 @@ html{background:var(--bg)}
 #ind{position:absolute;top:6px;left:6px;width:calc((100% - 12px)/3);height:48px;border-radius:99px;background:var(--sec);transition:transform .45s var(--spring)}
 .anim table tr{animation:rise .45s var(--spring) backwards;animation-delay:calc(var(--n,0)*45ms)}
 #board{overflow-x:hidden}
+.tabs button{font-size:.82rem;padding-inline:2px;min-width:0}
+.lb{display:flex;flex-direction:column;gap:2px}
+.lbhead,.lbrow{display:grid;grid-template-columns:28px 40px minmax(0,1fr) 36px 68px;align-items:center;gap:10px;padding:10px 8px}
+.lbhead{padding-block:4px;font-size:.75rem;color:var(--mute)}
+.lbhead span{grid-column:1/4}
+.lbhead b,.lbrow>b{text-align:right;font-variant-numeric:tabular-nums}
+.lbrow{border-radius:20px;min-height:64px}
+.lbrow.you{background:var(--cont);color:var(--oncont)}
+.pos{text-align:center;font-weight:700}
+.nm{font-weight:700;overflow-wrap:anywhere}
+.lbrow small{display:block;font-size:.72rem;font-weight:500;opacity:.72}
+.lbrow>b{font-size:1.15rem}
+.lbrow>b.elo{color:var(--acc)}
+.lbrow.you>b.elo{color:inherit}
+.anim .lbrow{animation:rise .45s var(--spring) backwards;animation-delay:calc(var(--n,0)*55ms)}
+.av.gh{position:relative;background:var(--high);color:var(--fg);font-weight:800;font-size:18px}
+.av.gh img{position:absolute;inset:0}
+.elocard{display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--cont);color:var(--oncont);border-radius:32px;padding:22px;margin-top:16px;animation:rise .45s var(--spring)}
+.elocard strong{font-size:3.6rem;line-height:1.1}
+.elocard .pill{margin-top:10px}
+.newp{width:100%;margin-top:14px}
+#sheet{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;animation:fade .25s}
+.sheetbox{width:100%;max-width:460px;max-height:94%;overflow-y:auto;background:var(--card);border-radius:36px 36px 0 0;padding:12px 20px calc(env(safe-area-inset-bottom,0px) + 20px);display:flex;flex-direction:column;gap:14px;animation:up .45s var(--spring)}
+@keyframes up{from{transform:translateY(100%)}}
+#sheet.closing{opacity:0;transition:opacity .26s;pointer-events:none}
+#sheet.closing .sheetbox{transform:translateY(100%);transition:transform .26s ease-in}
+.grab{width:36px;height:4px;flex:none;border-radius:9px;background:var(--line);align-self:center}
+.hero{display:flex;flex-direction:column;align-items:center;gap:8px}
+.hero h3{margin:0;font-size:1.5rem}
+#prev .av{width:96px;height:96px;font-size:54px;animation:pop .4s var(--spring)}
+.float{position:relative;display:block}
+.float input{width:100%;background:var(--high);border:0;border-bottom:2px solid var(--mute);border-radius:16px 16px 4px 4px;padding:24px 16px 8px;font-size:1.1rem}
+.float input:focus{border-color:var(--acc);outline:none}
+.float span{position:absolute;left:16px;top:17px;color:var(--mute);pointer-events:none;transition:.2s var(--spring)}
+.float input:focus+span,.float input:not(:placeholder-shown)+span{top:6px;font-size:.72rem;color:var(--acc)}
+.sheetbox .picks{margin:0}
+.sheetbox .picks button{animation:pop .4s var(--spring) backwards;animation-delay:calc(var(--n)*30ms)}
+.upload{display:block;position:relative;text-align:center;border:1px solid var(--line);border-radius:99px;padding:12px;font-weight:600}
+.upload input{position:absolute;inset:0;width:100%;opacity:0}
+.actions{display:flex;gap:8px}
+.actions button{flex:1;padding:14px;border-radius:99px;background:var(--sec);color:var(--onsec)}
+.actions button.go{background:var(--acc);color:var(--onacc)}
 </style>
 
 <main id="home" class="screen"></main>
@@ -149,6 +191,7 @@ html{background:var(--bg)}
   <div class="bar"><button id="bMenu">Menu</button><button id="bPause">Pause</button><button id="bEnd">End game</button></div>
   <button class="half" id="h0"></button>
 </section>
+<div id="sheet" hidden></div>
 <div id="modal" class="modal" hidden><div class="box" id="box"></div></div>
 
 <script>
@@ -217,8 +260,10 @@ async function api(path,opt={},tok){
 }
 window.onLogin=back=>{
   if(!back)return;
+  const query=new URLSearchParams(back.split('?')[1]?.split('#')[0]||'');
+  if(S.pkce&&query.get('state')===S.pkce.state)return lichessBack(query);
   const q=new URLSearchParams(back.split('#')[1]||''),a=q.get('access_token');
-  if(a){S.session={access:a,id:q.get('id'),name:(q.get('name')||'Player').slice(0,40),exp:Date.now()+(+q.get('expires_in')||3600)*1000};boardMsg='';save()}
+  if(a){S.session={access:a,id:q.get('id'),name:(q.get('name')||'Player').slice(0,40),exp:Date.now()+(+q.get('expires_in')||3600)*1000};boardMsg='';save();pushElo().catch(()=>{})}
   else boardMsg="Sign-in didn't finish. Try again.";
   if(!$('#board').hidden)board('online');
 };
@@ -240,13 +285,23 @@ async function sync(){
   }catch(e){if(e.status===401){S.session=null;boardMsg='Please sign in again.';save()}throw e}
   finally{syncing=false}
 }
-const rank=rows=>rows.length?`<table><tr><th>Player</th><th>W</th><th>D</th><th>L</th><th>Pts</th></tr>${rows.map((r,i)=>`<tr style="--n:${Math.min(i,12)}"><td>${['🥇','🥈','🥉'][i]||i+1+'.'} ${esc(r.name)}</td><td>${+r.w}</td><td>${+r.d}</td><td>${+r.l}</td><td><b>${+r.points}</b></td></tr>`).join('')}</table>`:'<p class="note">No results yet.</p>';
+const face=r=>r.gh?`<span class="av gh">${esc((r.name||'?')[0].toUpperCase())}<img src="https://avatars.githubusercontent.com/u/${+r.gh}?s=96" alt="" onerror="this.remove()"></span>`:avatar(r.p,(r.name||'?')[0].toUpperCase());
+const rank=rows=>rows.length?`<div class="lb"><div class="lbhead"><span>Player</span><b>Pts</b><b>Elo</b></div>${rows.map((r,i)=>`<div class="lbrow${r.you?' you':''}" style="--n:${Math.min(i,12)}"><span class="pos">${['🥇','🥈','🥉'][i]||i+1}</span>${face(r)}<div class="nm">${esc(r.name)}<small>${+r.w} won · ${+r.d} drawn · ${+r.l} lost</small></div><b>${+r.points}</b><b class="elo">${+r.elo?.rating||'–'}${+r.elo?.rating?`<small>${SITES[r.elo.site]||''}${r.elo.verified===false?' · unverified':''}</small>`:''}</b></div>`).join('')}</div>`:'<p class="note">No results yet.</p>';
+function localRows(){
+  return S.profiles.map(p=>{
+    let w=0,d=0,l=0;
+    for(const g of S.games){const i=g.ids.indexOf(p.id);if(i<0)continue;if(g.r===2)d++;else if(g.r===i)w++;else l++}
+    const linked=S.session&&S.me===p.id;
+    return{p,name:linked?S.session.name:p.name,gh:linked?S.session.id:null,you:linked,w,d,l,points:w+d/2,elo:p.elo};
+  }).sort((a,b)=>b.points-a.points||a.l-b.l);
+}
 function board(tab){
   const el=$('#board'),slide=!el.hidden&&tab!==boardTab&&!calm(),seq=++boardSeq;
   boardTab=tab;
   let h='';
   if(tab==='local'){
-    h=rank(S.profiles.map(p=>{let w=0,d=0,l=0;for(const g of S.games){const i=g.ids.indexOf(p.id);if(i<0)continue;if(g.r===2)d++;else if(g.r===i)w++;else l++}return{name:p.name,w,d,l,points:w+d/2}}).sort((a,b)=>b.points-a.points||a.l-b.l));
+    const rows=localRows(),mine=rows.filter(r=>r.gh),others=rows.filter(r=>!r.gh);
+    h=mine.length?`<h2>GitHub player</h2>${rank(mine)}<h2>Phone players</h2>${others.length?rank(others):'<p class="note">No other players on this phone.</p>'}`:rank(rows);
     if(!S.profiles.length)h='<p class="note">Add player profiles in Settings, then save games to rank them.</p>';
   }else if(!SERVER){
     h='<p class="note">Online rankings are not set up yet.</p>';
@@ -265,16 +320,103 @@ function board(tab){
   el.querySelectorAll('[data-board]').forEach(b=>b.onclick=()=>board(b.dataset.board));
   if($('#in'))$('#in').onclick=()=>native().postMessage(SERVER+'/api/login');
   if($('#out'))$('#out').onclick=()=>{S.session=null;save();board('online')};
-  if($('#me'))$('#me').onchange=e=>{S.me=e.target.value;save()};
-  if($('#world'))sync().catch(()=>{}).then(()=>api('/api/leaderboard'))
-    .then(rows=>{if(seq===boardSeq){$('#world').innerHTML=rank(rows);$('#world').closest('.screen').classList.add('anim')}})
+  if($('#me'))$('#me').onchange=e=>{S.me=e.target.value;save();board('online')};
+  refreshElo().then(changed=>{if(changed&&seq===boardSeq&&!el.hidden)board(tab)});
+  if($('#world'))sync().catch(()=>{}).then(()=>pushElo()).catch(()=>{}).then(()=>api('/api/leaderboard'))
+    .then(rows=>{if(seq===boardSeq){$('#world').innerHTML=rank(rows.map(r=>({...r,gh:r.id,you:r.id===S.session?.id})));$('#world').closest('.screen').classList.add('anim')}})
     .catch(()=>{if(seq===boardSeq)$('#world').innerHTML='<p class="note">Couldn\'t load rankings. Check your connection and open this tab again.</p>'});
 }
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{const id=b.dataset.nav;if(id==='home')home();else if(id==='board')board(boardTab);else settings(lastTab||'players')});
 
+/* ---------- Elo from Lichess and Chess.com ---------- */
+let eloMsg='';
+const SITES={lichess:'Lichess',chesscom:'Chess.com'};
+async function getJSON(url,opt){const r=await fetch(url,opt);if(!r.ok){const e=new Error('Request failed');e.status=r.status;throw e}return r.json()}
+async function readElo(site,user){
+  const name=encodeURIComponent(user.toLowerCase());
+  const data=site==='lichess'?await getJSON('https://lichess.org/api/user/'+name):await getJSON('https://api.chess.com/pub/player/'+name+'/stats');
+  for(const kind of ['rapid','blitz','bullet','classical','daily']){
+    const x=site==='lichess'?data.perfs?.[kind]:data['chess_'+kind];
+    const rating=site==='lichess'?(x?.games?x.rating:0):x?.last?.rating;
+    if(rating)return{rating,kind};
+  }
+  return{rating:0,kind:''};
+}
+async function linkElo(id,site,user,token){
+  try{
+    const found=await readElo(site,user),p=prof(id);
+    if(!p)return;
+    p.elo={site,user,...found,token,at:Date.now()};eloMsg='';save();
+    pushElo().catch(()=>{});
+  }catch(e){eloMsg=e.status===404?`No ${SITES[site]} player called "${user}".`:`Couldn't reach ${SITES[site]}. Try again.`}
+}
+async function refreshElo(){
+  let changed=false;
+  for(const p of S.profiles){
+    if(!p.elo||Date.now()-p.elo.at<36e5)continue;
+    try{const found=await readElo(p.elo.site,p.elo.user);changed=changed||found.rating!==p.elo.rating;Object.assign(p.elo,found,{at:Date.now()});save()}catch(e){}
+  }
+  return changed;
+}
+async function pushElo(){
+  const p=prof(S.me);
+  if(!S.session||!SERVER||!p)return;
+  await api('/api/elo',{method:'POST',body:JSON.stringify(p.elo?{site:p.elo.site,user:p.elo.user,token:p.elo.token}:{})},S.session.access);
+}
+const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function lichessSignIn(id){
+  const verifier=b64(crypto.getRandomValues(new Uint8Array(48))),state=b64(crypto.getRandomValues(new Uint8Array(12)));
+  S.pkce={id,verifier,state};save();
+  const challenge=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
+  native().postMessage('https://lichess.org/oauth?'+new URLSearchParams({response_type:'code',client_id:'hi-chess-clock',redirect_uri:'chessclock://login',code_challenge_method:'S256',code_challenge:challenge,state}));
+}
+async function lichessBack(query){
+  const k=S.pkce;S.pkce=null;save();
+  try{
+    if(!query.get('code'))throw new Error();
+    const t=await getJSON('https://lichess.org/api/token',{method:'POST',body:new URLSearchParams({grant_type:'authorization_code',code:query.get('code'),code_verifier:k.verifier,redirect_uri:'chessclock://login',client_id:'hi-chess-clock'})});
+    const me=await getJSON('https://lichess.org/api/account',{headers:{Authorization:'Bearer '+t.access_token}});
+    await linkElo(k.id,'lichess',me.username,t.access_token);
+  }catch(e){eloMsg="Lichess sign-in didn't finish. Try again."}
+  if(!$('#settings').hidden&&lastTab==='elo')settings('elo');
+}
+
+/* ---------- new player sheet ---------- */
+function editor(id){
+  draft=id?{...prof(id)}:{name:'',pic:Math.floor(Math.random()*PICS.length),photo:'',id:null};
+  const el=$('#sheet');
+  el.innerHTML=`<form class="sheetbox" novalidate><i class="grab"></i>
+    <div class="hero"><span id="prev"></span><h3>${id?'Edit player':'New player'}</h3></div>
+    <label class="float"><input id="pn" maxlength="20" placeholder=" " value="${esc(draft.name)}" autocomplete="off"><span>Player name</span></label>
+    <div class="picks">${PICS.map((e,i)=>`<button type="button" data-pic="${i}" style="background:${TINTS[i]};--n:${i}">${e}</button>`).join('')}</div>
+    <label class="upload">📷 Use my own photo<input type="file" id="ph" accept="image/*"></label>
+    <div class="actions"><button type="button" id="cancel">Cancel</button><button class="go">${id?'Save':'Add player'}</button></div></form>`;
+  const paintPick=()=>{
+    $('#prev').innerHTML=avatar(draft,'');
+    el.querySelectorAll('[data-pic]').forEach(b=>b.setAttribute('aria-pressed',!draft.photo&&draft.pic===+b.dataset.pic));
+  };
+  const close=()=>{
+    if(calm()){el.hidden=true;return}
+    el.classList.add('closing');setTimeout(()=>{el.hidden=true;el.classList.remove('closing')},260);
+  };
+  paintPick();el.classList.remove('closing');el.hidden=false;
+  el.onclick=e=>{if(e.target===el)close()};
+  $('#cancel').onclick=close;
+  el.querySelectorAll('[data-pic]').forEach(b=>b.onclick=()=>{draft.pic=+b.dataset.pic;draft.photo='';paintPick()});
+  $('#ph').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image(),u=URL.createObjectURL(f);
+    img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=128;const m=Math.min(img.width,img.height);c.getContext('2d').drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,128,128);draft.photo=c.toDataURL('image/jpeg',.8);URL.revokeObjectURL(u);paintPick()};img.src=u};
+  el.querySelector('form').onsubmit=e=>{e.preventDefault();
+    const name=$('#pn').value.trim();
+    if(!name){const f=el.querySelector('.float');if(!calm())f.animate([0,-10,10,-6,6,0].map(x=>({transform:`translateX(${x}px)`})),{duration:360});$('#pn').focus();return}
+    if(draft.id)Object.assign(prof(draft.id),draft,{name});
+    else{const nid='p'+Date.now();S.profiles.push({...draft,id:nid,name});const free=S.seat.indexOf('');if(free>=0)S.seat[free]=nid}
+    save();close();settings('players');
+  };
+}
+
 /* ---------- settings ---------- */
-let draft={name:'',pic:0,photo:'',id:null},lastTab='';
-const TABS=[['players','Players'],['scores','Scores'],['welcome','Welcome'],['options','Options']];
+let draft={name:'',pic:0,photo:'',id:null},lastTab='',eloFor='';
+const TABS=[['players','Players'],['scores','Scores'],['elo','Elo'],['welcome','Welcome'],['options','Options']];
 function settings(tab){
   const el=$('#settings');
   let h=`<div class="wrap"><div class="top"><h1 style="margin:0;font-size:2rem">Settings</h1></div>
@@ -282,13 +424,23 @@ function settings(tab){
   if(!saveOK)h+=`<p class="note">This browser is blocking storage, so changes last only until you close the page.</p>`;
   if(tab==='players'){
     h+=`<h2>Who's playing</h2>${[0,1].map(i=>`<div class="row" style="margin-bottom:8px"><span style="width:54px">${['White','Black'][i]}</span><select class="field" data-seat="${i}" style="flex:1"><option value="">Guest</option>${S.profiles.map(p=>`<option value="${p.id}" ${S.seat[i]===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>`).join('')}
-    <h2>${draft.id?'Edit profile':'New profile'}</h2><form id="pf"><input class="field" id="pn" maxlength="20" placeholder="Player name" value="${esc(draft.name)}" style="width:100%">
-    <div class="picks">${PICS.map((e,i)=>`<button type="button" data-pic="${i}" aria-pressed="${!draft.photo&&draft.pic===i}" style="background:${TINTS[i]}">${e}</button>`).join('')}</div>
-    <label class="note">Or use your own photo <input type="file" id="ph" accept="image/*" style="max-width:100%"></label>
-    <div class="row" style="margin-top:10px">${draft.photo?avatar(draft,''):''}<button class="go">${draft.id?'Save changes':'Add player'}</button></div></form>
-    <h2>Profiles</h2>${S.profiles.map(p=>`<div class="item">${avatar(p)}<div>${esc(p.name)}</div><button data-edit="${p.id}" style="padding:8px">Edit</button><button class="del" data-delp="${p.id}">Delete</button></div>`).join('')||'<p class="note">No profiles yet. Add one above to track scores.</p>'}`;
+    <button class="go newp" id="newp">＋ New player</button>
+    <h2>Profiles</h2>${S.profiles.map(p=>`<div class="item">${avatar(p)}<div>${esc(p.name)}${p.elo?.rating?`<br><small>${+p.elo.rating} ${SITES[p.elo.site]}</small>`:''}</div><button data-edit="${p.id}" style="padding:8px">Edit</button><button class="del" data-delp="${p.id}">Delete</button></div>`).join('')||'<p class="note">No profiles yet. Add one to track scores.</p>'}`;
   }else if(tab==='scores'){
     h+=`<h2>Games</h2>${S.games.map((g,i)=>`<div class="item"><div>${esc(g.n[0])} vs ${esc(g.n[1])}<br><small>${g.r===2?'½–½':g.r===0?'1–0':'0–1'} · ${g.tc} · ${g.moves} moves · ${new Date(g.at).toLocaleDateString()}</small></div><button class="del" data-delg="${i}">Delete</button></div>`).join('')||'<p class="note">Finished games you save will show up here.</p>'}`;
+  }else if(tab==='elo'){
+    if(!prof(eloFor))eloFor=S.me&&prof(S.me)?S.me:S.profiles[0]?.id||'';
+    const p=prof(eloFor);
+    if(!p)h+='<p class="note">Add a player under Players first, then link their rating here.</p>';
+    else{
+      h+=`<h2>Whose rating?</h2><select class="field" id="efor" style="width:100%">${S.profiles.map(x=>`<option value="${x.id}" ${x.id===eloFor?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
+      if(p.elo)h+=`<div class="elocard"><small>${SITES[p.elo.site]} · ${esc(p.elo.user)}</small><strong>${+p.elo.rating||'–'}</strong><small>${p.elo.rating?esc(p.elo.kind)+' rating':'No rated games yet'}</small><button class="pill" id="unlink">Unlink</button></div>`;
+      else h+=`<h2>Lichess</h2>${native()?'<button class="go" id="li" style="width:100%">Sign in with Lichess</button>':'<p class="note">Sign-in works in the iPhone app.</p>'}
+        <h2>Chess.com</h2><form class="row" id="cc"><input class="field" id="ccname" maxlength="30" placeholder="Chess.com username" autocapitalize="off" autocorrect="off" autocomplete="off" style="flex:1"><button class="go">Add</button></form>
+        <p class="note">Chess.com is read from your username, without signing in.</p>`;
+      if(eloMsg)h+=`<p class="note" role="alert">${esc(eloMsg)}</p>`;
+      h+='<p class="note">The rating of your GitHub player also shows on the online leaderboard.</p>';
+    }
   }else if(tab==='welcome'){
     h+=`<h2>Welcome screen</h2><input class="field" id="ogreet" maxlength="40" value="${esc(S.greet)}" aria-label="Greeting" style="width:100%">
     <div class="picks">${PIECES.map(c=>`<button type="button" data-piece="${c}" aria-pressed="${S.piece===c}" style="background:var(--sec)">${c}&#xFE0E;</button>`).join('')}</div>`;
@@ -307,17 +459,15 @@ function settings(tab){
   const all=(q,f)=>el.querySelectorAll(q).forEach(f);
   all('[data-tab]',b=>b.onclick=()=>settings(b.dataset.tab));
   all('[data-seat]',s=>s.onchange=()=>{const i=+s.dataset.seat;S.seat[i]=s.value;if(s.value&&S.seat[1-i]===s.value)S.seat[1-i]='';save();settings(tab)});
-  all('[data-pic]',b=>b.onclick=()=>{draft.name=$('#pn').value;draft.pic=+b.dataset.pic;draft.photo='';settings(tab)});
-  all('[data-edit]',b=>b.onclick=()=>{draft={...prof(b.dataset.edit)};settings(tab);el.scrollTop=0});
+  all('[data-edit]',b=>b.onclick=()=>editor(b.dataset.edit));
+  if($('#newp'))$('#newp').onclick=()=>editor(null);
+  if($('#efor'))$('#efor').onchange=e=>{eloFor=e.target.value;eloMsg='';settings(tab)};
+  if($('#li'))$('#li').onclick=()=>lichessSignIn(eloFor);
+  if($('#unlink'))$('#unlink').onclick=()=>{delete prof(eloFor).elo;save();pushElo().catch(()=>{});settings(tab)};
+  if($('#cc'))$('#cc').onsubmit=async e=>{e.preventDefault();const user=$('#ccname').value.trim();if(!user)return;e.target.querySelector('button').textContent='Checking…';await linkElo(eloFor,'chesscom',user);if(lastTab==='elo'&&!el.hidden)settings(tab)};
   const sure=(b,fn)=>b.onclick=()=>{if(b.dataset.sure){const row=b.closest('.item');if(calm()||!row)return fn();row.animate([{opacity:1},{opacity:0,transform:'translateX(-100%)'}],{duration:260,easing:'ease-in',fill:'forwards'}).onfinish=fn}else{b.dataset.sure=1;b.textContent='Tap to confirm'}};
-  all('[data-delp]',b=>sure(b,()=>{S.profiles=S.profiles.filter(p=>p.id!==b.dataset.delp);S.seat=S.seat.map(x=>x===b.dataset.delp?'':x);if(draft.id===b.dataset.delp)draft={name:'',pic:0,photo:'',id:null};save();settings(tab)}));
+  all('[data-delp]',b=>sure(b,()=>{S.profiles=S.profiles.filter(p=>p.id!==b.dataset.delp);S.seat=S.seat.map(x=>x===b.dataset.delp?'':x);save();settings(tab)}));
   all('[data-delg]',b=>sure(b,()=>{S.games.splice(+b.dataset.delg,1);save();settings(tab)}));
-  if($('#ph'))$('#ph').onchange=e=>{const f=e.target.files[0];if(!f)return;draft.name=$('#pn').value;const img=new Image(),u=URL.createObjectURL(f);
-    img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=128;const m=Math.min(img.width,img.height);c.getContext('2d').drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,128,128);draft.photo=c.toDataURL('image/jpeg',.8);URL.revokeObjectURL(u);settings('players')};img.src=u};
-  if($('#pf'))$('#pf').onsubmit=e=>{e.preventDefault();const name=$('#pn').value.trim();if(!name){$('#pn').focus();return}
-    if(draft.id)Object.assign(prof(draft.id),draft,{name});
-    else{const id='p'+Date.now();S.profiles.push({...draft,id,name});const free=S.seat.indexOf('');if(free>=0)S.seat[free]=id}
-    draft={name:'',pic:0,photo:'',id:null};save();settings('players')};
   if($('#ogreet'))$('#ogreet').oninput=e=>{S.greet=e.target.value;save()};
   all('[data-piece]',b=>b.onclick=()=>{S.piece=b.dataset.piece;save();settings(tab)});
   if($('#oflip'))$('#oflip').onchange=e=>{S.flip=e.target.checked;save()};
