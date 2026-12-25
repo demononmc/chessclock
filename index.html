@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<style>:root{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);color-scheme:light dark}*{box-sizing:border-box}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>Hi chess player clock</title>
+<style>:root{padding:0;color-scheme:light dark}html{min-height:100vh}body .screen{padding-top:calc(env(safe-area-inset-top) + 16px)}body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--bg);z-index:4}*{box-sizing:border-box}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>Hi chess player clock</title>
 <meta name="claude:search" content="A phone-friendly chess clock with blitz, bullet, rapid and classical presets including increments. Players make profiles with pictures and keep a scoresheet with standings. The side that is running grows large and the waiting side shrinks.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap">
@@ -126,16 +126,16 @@ h1 .w{max-width:100%;overflow-wrap:anywhere}
 #stage{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden}
 .panel{grid-area:1/1;min-width:0;padding:2px}
 #settings{touch-action:pan-y;overflow-x:hidden}
-.screen{height:calc(100% - 84px)}
-#nav{position:relative;display:grid;grid-template-columns:repeat(3,1fr);height:84px;background:var(--card);padding:10px env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
-#nav button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:.8rem;color:var(--mute);overflow:visible;z-index:1}
-#nav button[aria-current=page]{color:var(--fg)}
-#nav span{width:64px;height:32px;display:grid;place-items:center}
-#nav svg{width:24px;height:24px;fill:currentColor;transition:transform .35s var(--spring)}
+html{background:var(--bg)}
+.screen{position:fixed;inset:0;height:auto;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 96px)}
+#nav{position:fixed;z-index:5;left:50%;translate:-50% 0;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);width:min(300px,calc(100% - 32px));height:60px;padding:6px;display:grid;grid-template-columns:repeat(3,1fr);background:var(--high);border-radius:99px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+#nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:48px;font-size:.68rem;color:var(--mute);overflow:visible;z-index:1}
+#nav button[aria-current=page]{color:var(--onsec)}
+#nav span{display:grid;place-items:center;height:24px}
+#nav svg{width:21px;height:21px;fill:currentColor;transition:transform .35s var(--spring)}
 #nav [aria-current=page] svg{transform:scale(1.15)}
 #nav .rip{display:none}
-#ind{position:absolute;top:10px;left:env(safe-area-inset-left,0px);width:calc((100% - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))/3);height:32px;display:flex;justify-content:center;transition:transform .45s var(--spring)}
-#ind::before{content:"";width:64px;border-radius:99px;background:var(--sec)}
+#ind{position:absolute;top:6px;left:6px;width:calc((100% - 12px)/3);height:48px;border-radius:99px;background:var(--sec);transition:transform .45s var(--spring)}
 .anim table tr{animation:rise .45s var(--spring) backwards;animation-delay:calc(var(--n,0)*45ms)}
 #board{overflow-x:hidden}
 </style>
