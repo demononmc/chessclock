@@ -126,10 +126,24 @@ h1 .w{max-width:100%;overflow-wrap:anywhere}
 #stage{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden}
 .panel{grid-area:1/1;min-width:0;padding:2px}
 #settings{touch-action:pan-y;overflow-x:hidden}
+.screen{height:calc(100% - 84px)}
+#nav{position:relative;display:grid;grid-template-columns:repeat(3,1fr);height:84px;background:var(--card);padding:10px env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
+#nav button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:.8rem;color:var(--mute);overflow:visible;z-index:1}
+#nav button[aria-current=page]{color:var(--fg)}
+#nav span{width:64px;height:32px;display:grid;place-items:center}
+#nav svg{width:24px;height:24px;fill:currentColor;transition:transform .35s var(--spring)}
+#nav [aria-current=page] svg{transform:scale(1.15)}
+#nav .rip{display:none}
+#ind{position:absolute;top:10px;left:env(safe-area-inset-left,0px);width:calc((100% - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))/3);height:32px;display:flex;justify-content:center;transition:transform .45s var(--spring)}
+#ind::before{content:"";width:64px;border-radius:99px;background:var(--sec)}
+.anim table tr{animation:rise .45s var(--spring) backwards;animation-delay:calc(var(--n,0)*45ms)}
+#board{overflow-x:hidden}
 </style>
 
 <main id="home" class="screen"></main>
+<main id="board" class="screen" hidden></main>
 <main id="settings" class="screen" hidden></main>
+<nav id="nav"><i id="ind"></i><button data-nav="home"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></span>Home</button><button data-nav="board"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V10h4v11zm6 0V3h4v18zm6 0v-7h4v7z"/></svg></span>Leaderboard</button><button data-nav="settings"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h10v2H3zm14-2h2v2h2v2h-2v2h-2zM3 16h4v2H3zm8-2h2v2h8v2h-8v2h-2z"/></svg></span>Settings</button></nav>
 <section id="clock" hidden>
   <button class="half" id="h1"></button>
   <div class="bar"><button id="bMenu">Menu</button><button id="bPause">Pause</button><button id="bEnd">End game</button></div>
@@ -156,10 +170,17 @@ function avatar(p,fallback){
 }
 const PIECES=['♞','♛','♚','♜','♝','♟'];
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ORDER=['home','board','settings'];
+let at='home';
 function show(id){
-  const el=$('#'+id),changed=el.hidden;
-  for(const s of ['home','settings','clock'])$('#'+s).hidden=s!==id;
-  if(changed&&!calm()&&id!=='clock')el.animate([{opacity:0,transform:`translateX(${id==='settings'?60:-60}px)`},{opacity:1,transform:'none'}],{duration:380,easing:'cubic-bezier(.2,.9,.2,1)'});
+  const el=$('#'+id),changed=el.hidden,dir=Math.sign(ORDER.indexOf(id)-ORDER.indexOf(at))||1;
+  for(const s of ['home','board','settings','clock'])$('#'+s).hidden=s!==id;
+  $('#nav').hidden=id==='clock';
+  if(id!=='clock'){
+    at=id;$('#ind').style.transform=`translateX(${ORDER.indexOf(id)*100}%)`;
+    document.querySelectorAll('[data-nav]').forEach(b=>b.setAttribute('aria-current',b.dataset.nav===id?'page':'false'));
+    if(changed&&!calm())el.animate([{opacity:0,transform:`translateX(${dir*60}px)`},{opacity:1,transform:'none'}],{duration:380,easing:'cubic-bezier(.2,.9,.2,1)'});
+  }
 }
 document.addEventListener('pointerdown',e=>{
   const b=e.target.closest('button');if(!b||calm())return;
@@ -171,7 +192,7 @@ const title=t=>(t.trim()||'Hi, chess player').split(/\s+/).reduce((o,w)=>{o.html
 
 /* ---------- welcome ---------- */
 function home(){
-  $('#home').innerHTML=`<div class="wrap"><div class="top"><span class="knight" aria-hidden="true">${S.piece}&#xFE0E;</span><button class="pill" data-go="players">Settings</button></div>
+  $('#home').innerHTML=`<div class="wrap"><div class="top"><span class="knight" aria-hidden="true">${S.piece}&#xFE0E;</span></div>
   <h1 aria-label="${esc(S.greet)}">${title(S.greet)}</h1><div class="note">Pick a time control. Minutes + seconds added per move.</div>
   <button class="vs" data-go="players" aria-label="Change players"><span class="p">${avatar(prof(S.seat[0]),'W')}${esc(nameOf(0))}</span><b>vs</b><span class="p">${avatar(prof(S.seat[1]),'B')}${esc(nameOf(1))}</span></button>
   ${Object.entries(PRESETS).map(([k,v])=>`<h2>${k}</h2><div class="grid">${v.map(t=>`<button class="preset" data-t="${t}">${t}</button>`).join('')}</div>`).join('')}
@@ -184,12 +205,90 @@ function home(){
 }
 function stagger(el){el.classList.add('anim');el.querySelectorAll('.wrap>*:not(.grid),.preset').forEach((x,i)=>x.style.setProperty('--n',i));el.querySelectorAll('.item,tr').forEach((x,i)=>x.style.setProperty('--n',Math.min(i,12)))}
 
+/* ---------- leaderboards ---------- */
+/* Supabase project address and publishable key. Both are safe to be public. */
+const SB={url:'',key:''};
+let boardTab='local',boardMsg='',boardSeq=0,syncing=false;
+const native=()=>window.webkit?.messageHandlers?.login;
+async function api(path,opt={},tok){
+  const r=await fetch(SB.url+path,{...opt,headers:{apikey:SB.key,'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{}),...opt.headers}});
+  if(!r.ok){const e=new Error('Request failed');e.status=r.status;throw e}
+  const t=await r.text();return t?JSON.parse(t):null;
+}
+const keep=(t)=>({access:t.access_token,refresh:t.refresh_token,exp:Date.now()+t.expires_in*1000});
+async function token(){
+  if(!S.session)return null;
+  if(Date.now()>S.session.exp-60000){
+    try{Object.assign(S.session,keep(await api('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:S.session.refresh})})));save()}
+    catch(e){if(e.status===400||e.status===401){S.session=null;save()}throw e}
+  }
+  return S.session.access;
+}
+window.onLogin=async back=>{
+  if(!back)return;
+  try{
+    const q=new URLSearchParams(back.split('#')[1]||''),a=q.get('access_token');
+    if(!a)throw new Error();
+    const u=await api('/auth/v1/user',{},a);
+    S.session={...keep({access_token:a,refresh_token:q.get('refresh_token'),expires_in:+q.get('expires_in')||3600}),id:u.id,name:(u.user_metadata?.user_name||'Player').slice(0,40)};
+    boardMsg='';save();
+  }catch(e){boardMsg="Sign-in didn't finish. Try again."}
+  if(!$('#board').hidden)board('online');
+};
+const uuid=()=>'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+function queueOnline(r,tc){
+  const i=S.me?S.seat.indexOf(S.me):-1;
+  if(!S.session||i<0)return;
+  S.pending=[...(S.pending||[]),{id:uuid(),user_id:S.session.id,name:S.session.name,outcome:r===2?'d':r===i?'w':'l',tc,played_at:new Date().toISOString()}];
+  save();sync().catch(()=>{});
+}
+async function sync(){
+  if(syncing||!S.session||!SB.url)return;
+  const rows=(S.pending||[]).filter(x=>x.user_id===S.session.id);
+  if(!rows.length)return;
+  syncing=true;
+  try{
+    await api('/rest/v1/results',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(rows)},await token());
+    S.pending=S.pending.filter(x=>!rows.includes(x));save();
+  }finally{syncing=false}
+}
+const rank=rows=>rows.length?`<table><tr><th>Player</th><th>W</th><th>D</th><th>L</th><th>Pts</th></tr>${rows.map((r,i)=>`<tr style="--n:${Math.min(i,12)}"><td>${['🥇','🥈','🥉'][i]||i+1+'.'} ${esc(r.name)}</td><td>${+r.w}</td><td>${+r.d}</td><td>${+r.l}</td><td><b>${+r.points}</b></td></tr>`).join('')}</table>`:'<p class="note">No results yet.</p>';
+function board(tab){
+  const el=$('#board'),slide=!el.hidden&&tab!==boardTab&&!calm(),seq=++boardSeq;
+  boardTab=tab;
+  let h='';
+  if(tab==='local'){
+    h=rank(S.profiles.map(p=>{let w=0,d=0,l=0;for(const g of S.games){const i=g.ids.indexOf(p.id);if(i<0)continue;if(g.r===2)d++;else if(g.r===i)w++;else l++}return{name:p.name,w,d,l,points:w+d/2}}).sort((a,b)=>b.points-a.points||a.l-b.l));
+    if(!S.profiles.length)h='<p class="note">Add player profiles in Settings, then save games to rank them.</p>';
+  }else if(!SB.url){
+    h='<p class="note">Online rankings are not set up yet.</p>';
+  }else{
+    if(S.session)h=`<div class="item"><div>Signed in as <b>${esc(S.session.name)}</b></div><button class="del" id="out">Sign out</button></div>
+      <h2>Which player is you?</h2><select class="field" id="me" style="width:100%"><option value="">Choose a profile</option>${S.profiles.map(p=>`<option value="${p.id}" ${S.me===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
+      <p class="note">Games you save with this profile count online.</p>`;
+    else h=native()?'<button class="go" id="in" style="width:100%">Sign in with GitHub</button>':'<p class="note">Install the latest iPhone app to sign in.</p>';
+    if(boardMsg)h+=`<p class="note">${esc(boardMsg)}</p>`;
+    h+='<h2>World rankings</h2><div id="world"><p class="note">Loading…</p></div>';
+  }
+  el.innerHTML=`<div class="wrap"><h1 style="margin:0;font-size:2rem">Leaderboard</h1><div class="tabs">${[['local','This phone'],['online','Online']].map(([k,n])=>`<button data-board="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}</div><div class="panel">${h}</div></div>`;
+  show('board');
+  if(slide)el.querySelector('.panel').animate([{transform:`translateX(${tab==='online'?100:-100}%)`},{transform:'none'}],{duration:360,easing:'cubic-bezier(.2,.8,.2,1)'});
+  el.querySelectorAll('[data-board]').forEach(b=>b.onclick=()=>board(b.dataset.board));
+  if($('#in'))$('#in').onclick=()=>native().postMessage(SB.url+'/auth/v1/authorize?provider=github&redirect_to='+encodeURIComponent('chessclock://login'));
+  if($('#out'))$('#out').onclick=()=>{S.session=null;save();board('online')};
+  if($('#me'))$('#me').onchange=e=>{S.me=e.target.value;save()};
+  if($('#world'))sync().catch(()=>{}).then(()=>api('/rest/v1/leaderboard?select=*&order=points.desc,l.asc&limit=100'))
+    .then(rows=>{if(seq===boardSeq){$('#world').innerHTML=rank(rows);$('#world').closest('.screen').classList.add('anim')}})
+    .catch(()=>{if(seq===boardSeq)$('#world').innerHTML='<p class="note">Couldn\'t load rankings. Check your connection and open this tab again.</p>'});
+}
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{const id=b.dataset.nav;if(id==='home')home();else if(id==='board')board(boardTab);else settings(lastTab||'players')});
+
 /* ---------- settings ---------- */
 let draft={name:'',pic:0,photo:'',id:null},lastTab='';
 const TABS=[['players','Players'],['scores','Scores'],['welcome','Welcome'],['options','Options']];
 function settings(tab){
   const el=$('#settings');
-  let h=`<div class="wrap"><div class="top"><h1 style="margin:0;font-size:2rem">Settings</h1><button class="pill" id="back">Done</button></div>
+  let h=`<div class="wrap"><div class="top"><h1 style="margin:0;font-size:2rem">Settings</h1></div>
   <div class="tabs">${TABS.map(([k,n])=>`<button data-tab="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}</div><div id="stage"><div class="panel">`;
   if(!saveOK)h+=`<p class="note">This browser is blocking storage, so changes last only until you close the page.</p>`;
   if(tab==='players'){
@@ -200,8 +299,6 @@ function settings(tab){
     <div class="row" style="margin-top:10px">${draft.photo?avatar(draft,''):''}<button class="go">${draft.id?'Save changes':'Add player'}</button></div></form>
     <h2>Profiles</h2>${S.profiles.map(p=>`<div class="item">${avatar(p)}<div>${esc(p.name)}</div><button data-edit="${p.id}" style="padding:8px">Edit</button><button class="del" data-delp="${p.id}">Delete</button></div>`).join('')||'<p class="note">No profiles yet. Add one above to track scores.</p>'}`;
   }else if(tab==='scores'){
-    const st=S.profiles.map(p=>{let w=0,d=0,l=0;for(const g of S.games){const i=g.ids.indexOf(p.id);if(i<0)continue;if(g.r===2)d++;else if(g.r===i)w++;else l++}return{p,w,d,l,pts:w+d/2}}).sort((a,b)=>b.pts-a.pts||a.l-b.l);
-    h+=st.length?`<table><tr><th>Player</th><th>W</th><th>D</th><th>L</th><th>Pts</th></tr>${st.map(s=>`<tr><td>${esc(s.p.name)}</td><td>${s.w}</td><td>${s.d}</td><td>${s.l}</td><td><b>${s.pts}</b></td></tr>`).join('')}</table>`:'<p class="note">Add player profiles to see standings.</p>';
     h+=`<h2>Games</h2>${S.games.map((g,i)=>`<div class="item"><div>${esc(g.n[0])} vs ${esc(g.n[1])}<br><small>${g.r===2?'½–½':g.r===0?'1–0':'0–1'} · ${g.tc} · ${g.moves} moves · ${new Date(g.at).toLocaleDateString()}</small></div><button class="del" data-delg="${i}">Delete</button></div>`).join('')||'<p class="note">Finished games you save will show up here.</p>'}`;
   }else if(tab==='welcome'){
     h+=`<h2>Welcome screen</h2><input class="field" id="ogreet" maxlength="40" value="${esc(S.greet)}" aria-label="Greeting" style="width:100%">
@@ -219,7 +316,6 @@ function settings(tab){
   lastTab=tab;
   show('settings');
   const all=(q,f)=>el.querySelectorAll(q).forEach(f);
-  $('#back').onclick=()=>{draft={name:'',pic:0,photo:'',id:null};home()};
   all('[data-tab]',b=>b.onclick=()=>settings(b.dataset.tab));
   all('[data-seat]',s=>s.onchange=()=>{const i=+s.dataset.seat;S.seat[i]=s.value;if(s.value&&S.seat[1-i]===s.value)S.seat[1-i]='';save();settings(tab)});
   all('[data-pic]',b=>b.onclick=()=>{draft.name=$('#pn').value;draft.pic=+b.dataset.pic;draft.photo='';settings(tab)});
@@ -318,7 +414,7 @@ function closeModal(){
   m.classList.add('closing');clearTimeout(closing);closing=setTimeout(()=>{m.hidden=true;m.classList.remove('closing')},180);
 }
 function result(winner,why){
-  const rec=r=>{S.games.unshift({at:Date.now(),tc:G.tc,r,ids:[...S.seat],n:[nameOf(0),nameOf(1)],moves:Math.max(...G.moves)});save();newGame(G.tc)};
+  const rec=r=>{queueOnline(r,G.tc);S.games.unshift({at:Date.now(),tc:G.tc,r,ids:[...S.seat],n:[nameOf(0),nameOf(1)],moves:Math.max(...G.moves)});save();newGame(G.tc)};
   const pre=winner===null?'':`${nameOf(winner)} wins`;
   const acts=winner===null?[[`${nameOf(0)} won`,()=>rec(0)],[`${nameOf(1)} won`,()=>rec(1)],['Draw',()=>rec(2)]]
     :[['Save to scoresheet',()=>rec(winner),'go'],['It was a draw',()=>rec(2)]];
