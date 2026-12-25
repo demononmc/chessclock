@@ -207,7 +207,7 @@ function stagger(el){el.classList.add('anim');el.querySelectorAll('.wrap>*:not(.
 
 /* ---------- leaderboards ---------- */
 /* address of the Vercel project, such as https://name.vercel.app */
-const SERVER='';
+const SERVER='https://chessclock-ten.vercel.app';
 let boardTab='local',boardMsg='',boardSeq=0,syncing=false;
 const native=()=>window.webkit?.messageHandlers?.login;
 async function api(path,opt={},tok){
