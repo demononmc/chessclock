@@ -251,6 +251,8 @@ function stagger(el){el.classList.add('anim');el.querySelectorAll('.wrap>*:not(.
 /* ---------- leaderboards ---------- */
 /* address of the Vercel project, such as https://name.vercel.app */
 const SERVER='https://chessclock-ten.vercel.app';
+const LICHESS_REDIRECT=SERVER+'/api/lichess-callback';
+const CHESSCOM_REDIRECT=SERVER+'/api/chesscom-callback';
 let boardTab='local',boardMsg='',boardSeq=0,syncing=false;
 const native=()=>window.webkit?.messageHandlers?.login;
 async function api(path,opt={},tok){
@@ -366,19 +368,60 @@ async function pushElo(){
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 async function lichessSignIn(id){
   const verifier=b64(crypto.getRandomValues(new Uint8Array(48))),state=b64(crypto.getRandomValues(new Uint8Array(12)));
-  S.pkce={id,verifier,state};save();
+  const redirectUri=native()?'chessclock://login':LICHESS_REDIRECT;
+  S.pkce={id,verifier,state,redirectUri};save();
   const challenge=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
-  native().postMessage('https://lichess.org/oauth?'+new URLSearchParams({response_type:'code',client_id:'hi-chess-clock',redirect_uri:'chessclock://login',code_challenge_method:'S256',code_challenge:challenge,state}));
+  const url='https://lichess.org/oauth?'+new URLSearchParams({response_type:'code',client_id:'hi-chess-clock',redirect_uri:redirectUri,code_challenge_method:'S256',code_challenge:challenge,state});
+  if(native()){native().postMessage(url);return}
+  const w=window.open(url,'lichess','width=400,height=600');
+  if(!w){eloMsg='Popup blocked — allow popups for this site.';return}
+  const onLichessMsg=e=>{
+    if(!e.data||!e.data.lichessCode&&!e.data.lichessError)return;
+    window.removeEventListener('message',onLichessMsg);
+    clearInterval(lichessTimer);
+    const k=S.pkce;
+    if(e.data.lichessError){S.pkce=null;save();eloMsg='Lichess sign-in was cancelled.';return}
+    const q=new URLSearchParams();q.set('code',e.data.lichessCode);q.set('state',e.data.lichessState||'');
+    lichessBack(q).catch(()=>{eloMsg='Lichess sign-in didn\'t finish. Try again.';});
+  };
+  window.addEventListener('message',onLichessMsg);
+  let lichessTimer=setInterval(()=>{if(w.closed){clearInterval(lichessTimer);window.removeEventListener('message',onLichessMsg);if(S.pkce){S.pkce=null;save();eloMsg='Lichess sign-in was cancelled.';}}},1000);
+  setTimeout(()=>clearInterval(lichessTimer),300000);
 }
 async function lichessBack(query){
   const k=S.pkce;S.pkce=null;save();
   try{
     if(!query.get('code'))throw new Error();
-    const t=await getJSON('https://lichess.org/api/token',{method:'POST',body:new URLSearchParams({grant_type:'authorization_code',code:query.get('code'),code_verifier:k.verifier,redirect_uri:'chessclock://login',client_id:'hi-chess-clock'})});
+    const t=await getJSON('https://lichess.org/api/token',{method:'POST',body:new URLSearchParams({grant_type:'authorization_code',code:query.get('code'),code_verifier:k.verifier,redirect_uri:k.redirectUri,client_id:'hi-chess-clock'})});
     const me=await getJSON('https://lichess.org/api/account',{headers:{Authorization:'Bearer '+t.access_token}});
     await linkElo(k.id,'lichess',me.username,t.access_token);
   }catch(e){eloMsg="Lichess sign-in didn't finish. Try again."}
   if(!$('#settings').hidden&&lastTab==='elo')settings('elo');
+}
+async function chesscomSignIn(id){
+  const p=prof(id);if(!p)return;
+  let clientId='';
+  try{const cfg=await fetch(SERVER+'/api/config').then(r=>r.json());clientId=cfg.chesscomClientId||''}catch(e){}
+  if(!clientId){eloMsg='Chess.com OAuth not configured on the server.';return}
+  const state=b64(crypto.getRandomValues(new Uint8Array(12)));
+  S.pkce={id,state,redirectUri:CHESSCOM_REDIRECT};save();
+  const url='https://www.chess.com/oauth?'+new URLSearchParams({response_type:'code',client_id:clientId,redirect_uri:CHESSCOM_REDIRECT,state});
+  const w=window.open(url,'chesscom','width=400,height=600');
+  if(!w){eloMsg='Popup blocked — allow popups for this site.';return}
+  const onChesscomMsg=e=>{
+    if(!e.data||(!e.data.chesscomUsername&&!e.data.chesscomError))return;
+    window.removeEventListener('message',onChesscomMsg);
+    clearInterval(chesscomTimer);
+    const k=S.pkce;S.pkce=null;save();
+    if(e.data.chesscomError){eloMsg='Chess.com sign-in was cancelled.';return}
+    const ccName=$('#ccname');const enteredUser=ccName?ccName.value.trim():'';
+    linkElo(k.id,'chesscom',e.data.chesscomUsername||enteredUser,e.data.chesscomAccessToken).then(()=>{
+      if(!$('#settings').hidden&&lastTab==='elo')settings('elo');
+    }).catch(()=>{eloMsg='Chess.com sign-in didn\'t finish. Try again.';});
+  };
+  window.addEventListener('message',onChesscomMsg);
+  let chesscomTimer=setInterval(()=>{if(w.closed){clearInterval(chesscomTimer);window.removeEventListener('message',onChesscomMsg);if(S.pkce){S.pkce=null;save();eloMsg='Chess.com sign-in was cancelled.';}}},1000);
+  setTimeout(()=>clearInterval(chesscomTimer),300000);
 }
 
 /* ---------- new player sheet ---------- */
@@ -437,7 +480,8 @@ function settings(tab){
       if(p.elo)h+=`<div class="elocard"><small>${SITES[p.elo.site]} · ${esc(p.elo.user)}</small><strong>${+p.elo.rating||'–'}</strong><small>${p.elo.rating?esc(p.elo.kind)+' rating':'No rated games yet'}</small><button class="pill" id="unlink">Unlink</button></div>`;
       else h+=`<h2>Lichess</h2>${native()?'<button class="go" id="li" style="width:100%">Sign in with Lichess</button>':'<p class="note">Sign-in works in the iPhone app.</p>'}
         <h2>Chess.com</h2><form class="row" id="cc"><input class="field" id="ccname" maxlength="30" placeholder="Chess.com username" autocapitalize="off" autocorrect="off" autocomplete="off" style="flex:1"><button class="go">Add</button></form>
-        <p class="note">Chess.com is read from your username, without signing in.</p>`;
+        <button class="go" id="ccsignin" style="width:100%;margin-top:8px">Sign in with Chess.com</button>
+        <p class="note">Or enter a username above to read their rating without signing in.</p>`;
       if(eloMsg)h+=`<p class="note" role="alert">${esc(eloMsg)}</p>`;
       h+='<p class="note">The rating of your GitHub player also shows on the online leaderboard.</p>';
     }
@@ -465,6 +509,7 @@ function settings(tab){
   if($('#li'))$('#li').onclick=()=>lichessSignIn(eloFor);
   if($('#unlink'))$('#unlink').onclick=()=>{delete prof(eloFor).elo;save();pushElo().catch(()=>{});settings(tab)};
   if($('#cc'))$('#cc').onsubmit=async e=>{e.preventDefault();const user=$('#ccname').value.trim();if(!user)return;e.target.querySelector('button').textContent='Checking…';await linkElo(eloFor,'chesscom',user);if(lastTab==='elo'&&!el.hidden)settings(tab)};
+if($('#ccsignin'))$('#ccsignin').onclick=()=>chesscomSignIn(eloFor);
   const sure=(b,fn)=>b.onclick=()=>{if(b.dataset.sure){const row=b.closest('.item');if(calm()||!row)return fn();row.animate([{opacity:1},{opacity:0,transform:'translateX(-100%)'}],{duration:260,easing:'ease-in',fill:'forwards'}).onfinish=fn}else{b.dataset.sure=1;b.textContent='Tap to confirm'}};
   all('[data-delp]',b=>sure(b,()=>{S.profiles=S.profiles.filter(p=>p.id!==b.dataset.delp);S.seat=S.seat.map(x=>x===b.dataset.delp?'':x);save();settings(tab)}));
   all('[data-delg]',b=>sure(b,()=>{S.games.splice(+b.dataset.delg,1);save();settings(tab)}));
