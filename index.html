@@ -206,33 +206,20 @@ function home(){
 function stagger(el){el.classList.add('anim');el.querySelectorAll('.wrap>*:not(.grid),.preset').forEach((x,i)=>x.style.setProperty('--n',i));el.querySelectorAll('.item,tr').forEach((x,i)=>x.style.setProperty('--n',Math.min(i,12)))}
 
 /* ---------- leaderboards ---------- */
-/* Supabase project address and publishable key. Both are safe to be public. */
-const SB={url:'',key:''};
+/* address of the Vercel project, such as https://name.vercel.app */
+const SERVER='';
 let boardTab='local',boardMsg='',boardSeq=0,syncing=false;
 const native=()=>window.webkit?.messageHandlers?.login;
 async function api(path,opt={},tok){
-  const r=await fetch(SB.url+path,{...opt,headers:{apikey:SB.key,'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{}),...opt.headers}});
+  const r=await fetch(SERVER+path,{...opt,headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})}});
   if(!r.ok){const e=new Error('Request failed');e.status=r.status;throw e}
-  const t=await r.text();return t?JSON.parse(t):null;
+  return r.json();
 }
-const keep=(t)=>({access:t.access_token,refresh:t.refresh_token,exp:Date.now()+t.expires_in*1000});
-async function token(){
-  if(!S.session)return null;
-  if(Date.now()>S.session.exp-60000){
-    try{Object.assign(S.session,keep(await api('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:S.session.refresh})})));save()}
-    catch(e){if(e.status===400||e.status===401){S.session=null;save()}throw e}
-  }
-  return S.session.access;
-}
-window.onLogin=async back=>{
+window.onLogin=back=>{
   if(!back)return;
-  try{
-    const q=new URLSearchParams(back.split('#')[1]||''),a=q.get('access_token');
-    if(!a)throw new Error();
-    const u=await api('/auth/v1/user',{},a);
-    S.session={...keep({access_token:a,refresh_token:q.get('refresh_token'),expires_in:+q.get('expires_in')||3600}),id:u.id,name:(u.user_metadata?.user_name||'Player').slice(0,40)};
-    boardMsg='';save();
-  }catch(e){boardMsg="Sign-in didn't finish. Try again."}
+  const q=new URLSearchParams(back.split('#')[1]||''),a=q.get('access_token');
+  if(a){S.session={access:a,id:q.get('id'),name:(q.get('name')||'Player').slice(0,40),exp:Date.now()+(+q.get('expires_in')||3600)*1000};boardMsg='';save()}
+  else boardMsg="Sign-in didn't finish. Try again.";
   if(!$('#board').hidden)board('online');
 };
 const uuid=()=>'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
@@ -243,14 +230,15 @@ function queueOnline(r,tc){
   save();sync().catch(()=>{});
 }
 async function sync(){
-  if(syncing||!S.session||!SB.url)return;
+  if(syncing||!S.session||!SERVER)return;
   const rows=(S.pending||[]).filter(x=>x.user_id===S.session.id);
   if(!rows.length)return;
   syncing=true;
   try{
-    await api('/rest/v1/results',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(rows)},await token());
-    S.pending=S.pending.filter(x=>!rows.includes(x));save();
-  }finally{syncing=false}
+    await api('/api/results',{method:'POST',body:JSON.stringify(rows.slice(0,50))},S.session.access);
+    S.pending=S.pending.filter(x=>!rows.slice(0,50).includes(x));save();
+  }catch(e){if(e.status===401){S.session=null;boardMsg='Please sign in again.';save()}throw e}
+  finally{syncing=false}
 }
 const rank=rows=>rows.length?`<table><tr><th>Player</th><th>W</th><th>D</th><th>L</th><th>Pts</th></tr>${rows.map((r,i)=>`<tr style="--n:${Math.min(i,12)}"><td>${['🥇','🥈','🥉'][i]||i+1+'.'} ${esc(r.name)}</td><td>${+r.w}</td><td>${+r.d}</td><td>${+r.l}</td><td><b>${+r.points}</b></td></tr>`).join('')}</table>`:'<p class="note">No results yet.</p>';
 function board(tab){
@@ -260,9 +248,10 @@ function board(tab){
   if(tab==='local'){
     h=rank(S.profiles.map(p=>{let w=0,d=0,l=0;for(const g of S.games){const i=g.ids.indexOf(p.id);if(i<0)continue;if(g.r===2)d++;else if(g.r===i)w++;else l++}return{name:p.name,w,d,l,points:w+d/2}}).sort((a,b)=>b.points-a.points||a.l-b.l));
     if(!S.profiles.length)h='<p class="note">Add player profiles in Settings, then save games to rank them.</p>';
-  }else if(!SB.url){
+  }else if(!SERVER){
     h='<p class="note">Online rankings are not set up yet.</p>';
   }else{
+    if(S.session&&S.session.exp<Date.now()){S.session=null;save()}
     if(S.session)h=`<div class="item"><div>Signed in as <b>${esc(S.session.name)}</b></div><button class="del" id="out">Sign out</button></div>
       <h2>Which player is you?</h2><select class="field" id="me" style="width:100%"><option value="">Choose a profile</option>${S.profiles.map(p=>`<option value="${p.id}" ${S.me===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
       <p class="note">Games you save with this profile count online.</p>`;
@@ -274,10 +263,10 @@ function board(tab){
   show('board');
   if(slide)el.querySelector('.panel').animate([{transform:`translateX(${tab==='online'?100:-100}%)`},{transform:'none'}],{duration:360,easing:'cubic-bezier(.2,.8,.2,1)'});
   el.querySelectorAll('[data-board]').forEach(b=>b.onclick=()=>board(b.dataset.board));
-  if($('#in'))$('#in').onclick=()=>native().postMessage(SB.url+'/auth/v1/authorize?provider=github&redirect_to='+encodeURIComponent('chessclock://login'));
+  if($('#in'))$('#in').onclick=()=>native().postMessage(SERVER+'/api/login');
   if($('#out'))$('#out').onclick=()=>{S.session=null;save();board('online')};
   if($('#me'))$('#me').onchange=e=>{S.me=e.target.value;save()};
-  if($('#world'))sync().catch(()=>{}).then(()=>api('/rest/v1/leaderboard?select=*&order=points.desc,l.asc&limit=100'))
+  if($('#world'))sync().catch(()=>{}).then(()=>api('/api/leaderboard'))
     .then(rows=>{if(seq===boardSeq){$('#world').innerHTML=rank(rows);$('#world').closest('.screen').classList.add('anim')}})
     .catch(()=>{if(seq===boardSeq)$('#world').innerHTML='<p class="note">Couldn\'t load rankings. Check your connection and open this tab again.</p>'});
 }
