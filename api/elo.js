@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { readToken, redis, cors, send } = require('./_lib');
 
 // The server reads the rating itself, so a phone can't just make up a number.
@@ -28,13 +29,20 @@ module.exports = async (req, res) => {
       rating = Number(site === 'lichess' ? (x?.games ? x.rating : 0) : x?.last?.rating) || 0;
       if (rating) break;
     }
-    // Only a Lichess sign-in proves the account is theirs.
-    let verified = false;
+    // Proof the account is theirs: a Lichess sign-in, or their code on the Chess.com profile.
+    const before = JSON.parse(await redis('GET', 'elo:' + user.id) || 'null');
+    const account = name.toLowerCase();
+    let verified = Boolean(before && before.verified && before.site === site && before.account === account);
+    if (site === 'chesscom' && !verified) {
+      const code = 'CC-' + crypto.createHash('sha256').update(user.id + ':' + account).digest('hex').slice(0, 8).toUpperCase();
+      const profile = await get('https://api.chess.com/pub/player/' + account);
+      verified = String(profile.location || '').toUpperCase().includes(code);
+    }
     if (site === 'lichess' && token) {
       const me = await get('https://lichess.org/api/account', { Authorization: 'Bearer ' + token });
-      verified = me.id === name.toLowerCase();
+      verified = me.id === account;
     }
-    await redis('SET', 'elo:' + user.id, JSON.stringify({ site, rating, verified }));
+    await redis('SET', 'elo:' + user.id, JSON.stringify({ site, rating, verified, account }));
     await redis('HSET', 'stats:' + user.id, 'name', user.name);
     await redis('SADD', 'players', user.id);
     send(res, 200, { ok: true });

@@ -180,6 +180,8 @@ html{background:var(--bg)}
 .actions{display:flex;gap:8px}
 .actions button{flex:1;padding:14px;border-radius:99px;background:var(--sec);color:var(--onsec)}
 .actions button.go{background:var(--acc);color:var(--onacc)}
+.verify{background:var(--card);border-radius:24px;padding:4px 16px 16px;margin-top:12px;animation:rise .4s var(--spring)}
+.code{display:block;width:100%;background:var(--high);border-radius:16px;padding:14px;font-size:1.6rem;font-weight:800;letter-spacing:.08em;user-select:all;-webkit-user-select:all}
 </style>
 
 <main id="home" class="screen"></main>
@@ -368,17 +370,44 @@ async function lichessSignIn(id){
   const verifier=b64(crypto.getRandomValues(new Uint8Array(48))),state=b64(crypto.getRandomValues(new Uint8Array(12)));
   S.pkce={id,verifier,state};save();
   const challenge=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
-  native().postMessage('https://lichess.org/oauth?'+new URLSearchParams({response_type:'code',client_id:'hi-chess-clock',redirect_uri:'chessclock://login',code_challenge_method:'S256',code_challenge:challenge,state}));
+  native().postMessage('https://lichess.org/oauth?'+new URLSearchParams({response_type:'code',client_id:'hi-chess-clock',redirect_uri:SERVER+'/api/lichess',code_challenge_method:'S256',code_challenge:challenge,state}));
 }
 async function lichessBack(query){
   const k=S.pkce;S.pkce=null;save();
   try{
     if(!query.get('code'))throw new Error();
-    const t=await getJSON('https://lichess.org/api/token',{method:'POST',body:new URLSearchParams({grant_type:'authorization_code',code:query.get('code'),code_verifier:k.verifier,redirect_uri:'chessclock://login',client_id:'hi-chess-clock'})});
+    const t=await getJSON('https://lichess.org/api/token',{method:'POST',body:new URLSearchParams({grant_type:'authorization_code',code:query.get('code'),code_verifier:k.verifier,redirect_uri:SERVER+'/api/lichess',client_id:'hi-chess-clock'})});
     const me=await getJSON('https://lichess.org/api/account',{headers:{Authorization:'Bearer '+t.access_token}});
     await linkElo(k.id,'lichess',me.username,t.access_token);
   }catch(e){eloMsg="Lichess sign-in didn't finish. Try again."}
   if(!$('#settings').hidden&&lastTab==='elo')settings('elo');
+}
+
+/* Chess.com ownership: the player puts a code in their public profile's Location. */
+async function ccCode(user){
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(S.session.id+':'+user.toLowerCase()));
+  return 'CC-'+[...new Uint8Array(h)].slice(0,4).map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+}
+async function startVerify(id){
+  const e=prof(id)?.elo;if(!e)return;
+  e.code={by:S.session.id,value:await ccCode(e.user)};eloMsg='';save();
+}
+async function checkVerify(id){
+  const e=prof(id)?.elo;if(!e?.code)return;
+  try{
+    const data=await getJSON('https://api.chess.com/pub/player/'+encodeURIComponent(e.user.toLowerCase()),{cache:'no-store'});
+    if(!String(data.location||'').toUpperCase().includes(e.code.value)){eloMsg="The code isn't on your profile yet. Chess.com can take a while to update, so try again later.";return}
+    e.verified=true;e.verifiedBy=S.session.id;delete e.code;eloMsg='';save();
+    if(S.me===id)await pushElo().catch(()=>{});
+  }catch(err){eloMsg="Couldn't reach Chess.com. Try again."}
+}
+function verifyBox(p){
+  const e=p.elo;
+  if(e.site!=='chesscom')return'';
+  if(e.verified)return'<p class="note">✓ Verified as your account</p>';
+  if(!S.session)return'<p class="note">To verify this account, first sign in with GitHub under Leaderboard → Online.</p>';
+  if(e.code?.by!==S.session.id)return'<button class="go" id="verify" style="width:100%;margin-top:12px">Verify it\'s my account</button>';
+  return`<div class="verify"><p>1. Copy this code</p><button type="button" class="code" id="copy">${esc(e.code.value)}</button><p>2. On Chess.com, open Settings → Profile, paste it into <b>Location</b> and save.</p><p>3. Come back and check. You can remove the code afterwards.</p><button class="go" id="check" style="width:100%">Check now</button></div>`;
 }
 
 /* ---------- new player sheet ---------- */
@@ -434,10 +463,11 @@ function settings(tab){
     if(!p)h+='<p class="note">Add a player under Players first, then link their rating here.</p>';
     else{
       h+=`<h2>Whose rating?</h2><select class="field" id="efor" style="width:100%">${S.profiles.map(x=>`<option value="${x.id}" ${x.id===eloFor?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
-      if(p.elo)h+=`<div class="elocard"><small>${SITES[p.elo.site]} · ${esc(p.elo.user)}</small><strong>${+p.elo.rating||'–'}</strong><small>${p.elo.rating?esc(p.elo.kind)+' rating':'No rated games yet'}</small><button class="pill" id="unlink">Unlink</button></div>`;
+      if(p.elo)h+=`<div class="elocard"><small>${SITES[p.elo.site]} · ${esc(p.elo.user)}</small><strong>${+p.elo.rating||'–'}</strong><small>${p.elo.rating?esc(p.elo.kind)+' rating':'No rated games yet'}</small><button class="pill" id="unlink">Unlink</button></div>${verifyBox(p)}`;
       else h+=`<h2>Lichess</h2>${native()?'<button class="go" id="li" style="width:100%">Sign in with Lichess</button>':'<p class="note">Sign-in works in the iPhone app.</p>'}
         <h2>Chess.com</h2><form class="row" id="cc"><input class="field" id="ccname" maxlength="30" placeholder="Chess.com username" autocapitalize="off" autocorrect="off" autocomplete="off" style="flex:1"><button class="go">Add</button></form>
-        <p class="note">Chess.com is read from your username, without signing in.</p>`;
+        <button class="go" id="ccverify" style="width:100%;margin-top:10px">Verify it's my account</button>
+        <p class="note">Add only reads the rating. Verify also proves the account is yours.</p>`;
       if(eloMsg)h+=`<p class="note" role="alert">${esc(eloMsg)}</p>`;
       h+='<p class="note">The rating of your GitHub player also shows on the online leaderboard.</p>';
     }
@@ -464,6 +494,16 @@ function settings(tab){
   if($('#efor'))$('#efor').onchange=e=>{eloFor=e.target.value;eloMsg='';settings(tab)};
   if($('#li'))$('#li').onclick=()=>lichessSignIn(eloFor);
   if($('#unlink'))$('#unlink').onclick=()=>{delete prof(eloFor).elo;save();pushElo().catch(()=>{});settings(tab)};
+  if($('#verify'))$('#verify').onclick=async()=>{await startVerify(eloFor);settings(tab)};
+  if($('#copy'))$('#copy').onclick=e=>navigator.clipboard?.writeText(e.currentTarget.textContent).then(()=>{eloMsg='Code copied.';settings(tab)}).catch(()=>{});
+  if($('#check'))$('#check').onclick=async e=>{e.target.textContent='Checking…';await checkVerify(eloFor);if(lastTab==='elo'&&!el.hidden)settings(tab)};
+  if($('#ccverify'))$('#ccverify').onclick=async e=>{
+    const user=$('#ccname').value.trim();
+    if(!user){$('#ccname').focus();return}
+    e.target.textContent='Checking…';await linkElo(eloFor,'chesscom',user);
+    if(S.session&&prof(eloFor)?.elo)await startVerify(eloFor);
+    if(lastTab==='elo'&&!el.hidden)settings(tab);
+  };
   if($('#cc'))$('#cc').onsubmit=async e=>{e.preventDefault();const user=$('#ccname').value.trim();if(!user)return;e.target.querySelector('button').textContent='Checking…';await linkElo(eloFor,'chesscom',user);if(lastTab==='elo'&&!el.hidden)settings(tab)};
   const sure=(b,fn)=>b.onclick=()=>{if(b.dataset.sure){const row=b.closest('.item');if(calm()||!row)return fn();row.animate([{opacity:1},{opacity:0,transform:'translateX(-100%)'}],{duration:260,easing:'ease-in',fill:'forwards'}).onfinish=fn}else{b.dataset.sure=1;b.textContent='Tap to confirm'}};
   all('[data-delp]',b=>sure(b,()=>{S.profiles=S.profiles.filter(p=>p.id!==b.dataset.delp);S.seat=S.seat.map(x=>x===b.dataset.delp?'':x);save();settings(tab)}));

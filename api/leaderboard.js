@@ -1,5 +1,12 @@
 const { redis, pipeline, cors, send } = require('./_lib');
 
+// The account name stays on the server.
+const publicElo = text => {
+  if (!text) return null;
+  const { site, rating, verified } = JSON.parse(text);
+  return { site, rating, verified };
+};
+
 module.exports = async (req, res) => {
   if (cors(req, res)) return;
   try {
@@ -9,7 +16,7 @@ module.exports = async (req, res) => {
       const list = found[n * 2] || [], s = {};
       for (let i = 0; i < list.length; i += 2) s[list[i]] = list[i + 1];
       const w = Number(s.w || 0), d = Number(s.d || 0), l = Number(s.l || 0);
-      return { id, name: s.name, w, d, l, points: w + d / 2, elo: found[n * 2 + 1] ? JSON.parse(found[n * 2 + 1]) : null };
+      return { id, name: s.name, w, d, l, points: w + d / 2, elo: publicElo(found[n * 2 + 1]) };
     });
     rows.sort((a, b) => b.points - a.points || a.l - b.l);
     send(res, 200, rows.slice(0, 100));
