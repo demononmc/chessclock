@@ -140,8 +140,8 @@ html{background:var(--bg)}
 #board{overflow-x:hidden}
 .tabs button{font-size:.82rem;padding-inline:2px;min-width:0}
 .lb{display:flex;flex-direction:column;gap:2px}
-.lbhead,.lbrow{display:grid;grid-template-columns:28px 40px minmax(0,1fr) 36px 68px;align-items:center;gap:10px;padding:10px 8px}
-.lbhead{padding-block:4px;font-size:.75rem;color:var(--mute)}
+.lbhead,.lbrow{display:grid;grid-template-columns:22px 36px minmax(0,1fr) 28px 50px 68px;align-items:center;gap:7px;padding:10px 6px}
+.lbhead{padding-block:4px;font-size:.7rem;color:var(--mute)}
 .lbhead span{grid-column:1/4}
 .lbhead b,.lbrow>b{text-align:right;font-variant-numeric:tabular-nums}
 .lbrow{border-radius:20px;min-height:64px}
@@ -149,7 +149,6 @@ html{background:var(--bg)}
 .pos{text-align:center;font-weight:700}
 .nm{font-weight:700;overflow-wrap:anywhere}
 .lbrow small{display:block;font-size:.72rem;font-weight:500;opacity:.72}
-.lbrow>b{font-size:1.15rem}
 .lbrow>b.elo{color:var(--acc)}
 .lbrow.you>b.elo{color:inherit}
 .anim .lbrow{animation:rise .45s var(--spring) backwards;animation-delay:calc(var(--n,0)*55ms)}
@@ -182,6 +181,8 @@ html{background:var(--bg)}
 .actions button.go{background:var(--acc);color:var(--onacc)}
 .verify{background:var(--card);border-radius:24px;padding:4px 16px 16px;margin-top:12px;animation:rise .4s var(--spring)}
 .code{display:block;width:100%;background:var(--high);border-radius:16px;padding:14px;font-size:1.6rem;font-weight:800;letter-spacing:.08em;user-select:all;-webkit-user-select:all}
+.lbrow .av{width:36px;height:36px;font-size:20px}
+.lbrow>b{font-size:1rem}
 </style>
 
 <main id="home" class="screen"></main>
@@ -288,13 +289,13 @@ async function sync(){
   finally{syncing=false}
 }
 const face=r=>r.gh?`<span class="av gh">${esc((r.name||'?')[0].toUpperCase())}<img src="https://avatars.githubusercontent.com/u/${+r.gh}?s=96" alt="" onerror="this.remove()"></span>`:avatar(r.p,(r.name||'?')[0].toUpperCase());
-const rank=rows=>rows.length?`<div class="lb"><div class="lbhead"><span>Player</span><b>Pts</b><b>Elo</b></div>${rows.map((r,i)=>`<div class="lbrow${r.you?' you':''}" style="--n:${Math.min(i,12)}"><span class="pos">${['🥇','🥈','🥉'][i]||i+1}</span>${face(r)}<div class="nm">${esc(r.name)}<small>${+r.w} won · ${+r.d} drawn · ${+r.l} lost</small></div><b>${+r.points}</b><b class="elo">${+r.elo?.rating||'–'}${+r.elo?.rating?`<small>${SITES[r.elo.site]||''}${r.elo.verified===false?' · unverified':''}</small>`:''}</b></div>`).join('')}</div>`:'<p class="note">No results yet.</p>';
+const cell=(e,site)=>`<b class="elo">${+e?.rating||'–'}${e?.rating&&site==='chesscom'&&e.verified===false?'<small>unverified</small>':''}</b>`;
+const rank=rows=>rows.length?`<div class="lb"><div class="lbhead"><span>Player</span><b>Pts</b><b>Lichess</b><b>Chess.com</b></div>${rows.map((r,i)=>`<div class="lbrow${r.you?' you':''}" style="--n:${Math.min(i,12)}"><span class="pos">${['🥇','🥈','🥉'][i]||i+1}</span>${face(r)}<div class="nm">${esc(r.name)}<small>${+r.w}W · ${+r.d}D · ${+r.l}L</small></div><b>${+r.points}</b>${cell(r.elo?.lichess,'lichess')}${cell(r.elo?.chesscom,'chesscom')}</div>`).join('')}</div>`:'<p class="note">No results yet.</p>';
 function localRows(){
   return S.profiles.map(p=>{
     let w=0,d=0,l=0;
     for(const g of S.games){const i=g.ids.indexOf(p.id);if(i<0)continue;if(g.r===2)d++;else if(g.r===i)w++;else l++}
-    const linked=S.session&&S.me===p.id;
-    return{p,name:linked?S.session.name:p.name,gh:linked?S.session.id:null,you:linked,w,d,l,points:w+d/2,elo:p.elo};
+    return{p,name:p.name,w,d,l,points:w+d/2,elo:p.elos};
   }).sort((a,b)=>b.points-a.points||a.l-b.l);
 }
 function board(tab){
@@ -302,8 +303,7 @@ function board(tab){
   boardTab=tab;
   let h='';
   if(tab==='local'){
-    const rows=localRows(),mine=rows.filter(r=>r.gh),others=rows.filter(r=>!r.gh);
-    h=mine.length?`<h2>GitHub player</h2>${rank(mine)}<h2>Phone players</h2>${others.length?rank(others):'<p class="note">No other players on this phone.</p>'}`:rank(rows);
+    h=rank(localRows());
     if(!S.profiles.length)h='<p class="note">Add player profiles in Settings, then save games to rank them.</p>';
   }else if(!SERVER){
     h='<p class="note">Online rankings are not set up yet.</p>';
@@ -314,7 +314,7 @@ function board(tab){
       <p class="note">Games you save with this profile count online.</p>`;
     else h=native()?'<button class="go" id="in" style="width:100%">Sign in with GitHub</button>':'<p class="note">Install the latest iPhone app to sign in.</p>';
     if(boardMsg)h+=`<p class="note">${esc(boardMsg)}</p>`;
-    h+='<h2>World rankings</h2><div id="world"><p class="note">Loading…</p></div>';
+    h='<h2>Online players</h2><div id="world"><p class="note">Loading…</p></div><h2>Your account</h2>'+h;
   }
   el.innerHTML=`<div class="wrap"><h1 style="margin:0;font-size:2rem">Leaderboard</h1><div class="tabs">${[['local','This phone'],['online','Online']].map(([k,n])=>`<button data-board="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}</div><div class="panel">${h}</div></div>`;
   show('board');
@@ -333,6 +333,7 @@ document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{const id=b.dat
 /* ---------- Elo from Lichess and Chess.com ---------- */
 let eloMsg='';
 const SITES={lichess:'Lichess',chesscom:'Chess.com'};
+for(const p of S.profiles)if(p.elo){p.elos={[p.elo.site]:p.elo};delete p.elo}
 async function getJSON(url,opt){const r=await fetch(url,opt);if(!r.ok){const e=new Error('Request failed');e.status=r.status;throw e}return r.json()}
 async function readElo(site,user){
   const name=encodeURIComponent(user.toLowerCase());
@@ -348,22 +349,24 @@ async function linkElo(id,site,user,token){
   try{
     const found=await readElo(site,user),p=prof(id);
     if(!p)return;
-    p.elo={site,user,...found,token,at:Date.now()};eloMsg='';save();
+    p.elos={...p.elos,[site]:{site,user,...found,token,at:Date.now()}};eloMsg='';save();
     pushElo().catch(()=>{});
   }catch(e){eloMsg=e.status===404?`No ${SITES[site]} player called "${user}".`:`Couldn't reach ${SITES[site]}. Try again.`}
 }
 async function refreshElo(){
   let changed=false;
-  for(const p of S.profiles){
-    if(!p.elo||Date.now()-p.elo.at<36e5)continue;
-    try{const found=await readElo(p.elo.site,p.elo.user);changed=changed||found.rating!==p.elo.rating;Object.assign(p.elo,found,{at:Date.now()});save()}catch(e){}
+  for(const e of S.profiles.flatMap(p=>Object.values(p.elos||{}))){
+    if(Date.now()-e.at<36e5)continue;
+    try{const found=await readElo(e.site,e.user);changed=changed||found.rating!==e.rating;Object.assign(e,found,{at:Date.now()});save()}catch(err){}
   }
   return changed;
 }
 async function pushElo(){
   const p=prof(S.me);
   if(!S.session||!SERVER||!p)return;
-  await api('/api/elo',{method:'POST',body:JSON.stringify(p.elo?{site:p.elo.site,user:p.elo.user,token:p.elo.token}:{})},S.session.access);
+  const accounts={};
+  for(const [site,e] of Object.entries(p.elos||{}))accounts[site]={user:e.user,token:e.token};
+  await api('/api/elo',{method:'POST',body:JSON.stringify({accounts})},S.session.access);
 }
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 async function lichessSignIn(id){
@@ -389,11 +392,11 @@ async function ccCode(user){
   return 'CC-'+[...new Uint8Array(h)].slice(0,4).map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
 }
 async function startVerify(id){
-  const e=prof(id)?.elo;if(!e)return;
+  const e=prof(id)?.elos?.chesscom;if(!e)return;
   e.code={by:S.session.id,value:await ccCode(e.user)};eloMsg='';save();
 }
 async function checkVerify(id){
-  const e=prof(id)?.elo;if(!e?.code)return;
+  const e=prof(id)?.elos?.chesscom;if(!e?.code)return;
   try{
     const data=await getJSON('https://api.chess.com/pub/player/'+encodeURIComponent(e.user.toLowerCase()),{cache:'no-store'});
     if(!String(data.location||'').toUpperCase().includes(e.code.value)){eloMsg="The code isn't on your profile yet. Chess.com can take a while to update, so try again later.";return}
@@ -401,9 +404,7 @@ async function checkVerify(id){
     if(S.me===id)await pushElo().catch(()=>{});
   }catch(err){eloMsg="Couldn't reach Chess.com. Try again."}
 }
-function verifyBox(p){
-  const e=p.elo;
-  if(e.site!=='chesscom')return'';
+function verifyBox(e){
   if(e.verified)return'<p class="note">✓ Verified as your account</p>';
   if(!S.session)return'<p class="note">To verify this account, first sign in with GitHub under Leaderboard → Online.</p>';
   if(e.code?.by!==S.session.id)return'<button class="go" id="verify" style="width:100%;margin-top:12px">Verify it\'s my account</button>';
@@ -454,7 +455,7 @@ function settings(tab){
   if(tab==='players'){
     h+=`<h2>Who's playing</h2>${[0,1].map(i=>`<div class="row" style="margin-bottom:8px"><span style="width:54px">${['White','Black'][i]}</span><select class="field" data-seat="${i}" style="flex:1"><option value="">Guest</option>${S.profiles.map(p=>`<option value="${p.id}" ${S.seat[i]===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>`).join('')}
     <button class="go newp" id="newp">＋ New player</button>
-    <h2>Profiles</h2>${S.profiles.map(p=>`<div class="item">${avatar(p)}<div>${esc(p.name)}${p.elo?.rating?`<br><small>${+p.elo.rating} ${SITES[p.elo.site]}</small>`:''}</div><button data-edit="${p.id}" style="padding:8px">Edit</button><button class="del" data-delp="${p.id}">Delete</button></div>`).join('')||'<p class="note">No profiles yet. Add one to track scores.</p>'}`;
+    <h2>Profiles</h2>${S.profiles.map(p=>`<div class="item">${avatar(p)}<div>${esc(p.name)}${Object.values(p.elos||{}).filter(e=>e.rating).map(e=>`<br><small>${+e.rating} ${SITES[e.site]}</small>`).join('')}</div><button data-edit="${p.id}" style="padding:8px">Edit</button><button class="del" data-delp="${p.id}">Delete</button></div>`).join('')||'<p class="note">No profiles yet. Add one to track scores.</p>'}`;
   }else if(tab==='scores'){
     h+=`<h2>Games</h2>${S.games.map((g,i)=>`<div class="item"><div>${esc(g.n[0])} vs ${esc(g.n[1])}<br><small>${g.r===2?'½–½':g.r===0?'1–0':'0–1'} · ${g.tc} · ${g.moves} moves · ${new Date(g.at).toLocaleDateString()}</small></div><button class="del" data-delg="${i}">Delete</button></div>`).join('')||'<p class="note">Finished games you save will show up here.</p>'}`;
   }else if(tab==='elo'){
@@ -463,13 +464,17 @@ function settings(tab){
     if(!p)h+='<p class="note">Add a player under Players first, then link their rating here.</p>';
     else{
       h+=`<h2>Whose rating?</h2><select class="field" id="efor" style="width:100%">${S.profiles.map(x=>`<option value="${x.id}" ${x.id===eloFor?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
-      if(p.elo)h+=`<div class="elocard"><small>${SITES[p.elo.site]} · ${esc(p.elo.user)}</small><strong>${+p.elo.rating||'–'}</strong><small>${p.elo.rating?esc(p.elo.kind)+' rating':'No rated games yet'}</small><button class="pill" id="unlink">Unlink</button></div>${verifyBox(p)}`;
-      else h+=`<h2>Lichess</h2>${native()?'<button class="go" id="li" style="width:100%">Sign in with Lichess</button>':'<p class="note">Sign-in works in the iPhone app.</p>'}
-        <h2>Chess.com</h2><form class="row" id="cc"><input class="field" id="ccname" maxlength="30" placeholder="Chess.com username" autocapitalize="off" autocorrect="off" autocomplete="off" style="flex:1"><button class="go">Add</button></form>
-        <button class="go" id="ccverify" style="width:100%;margin-top:10px">Verify it's my account</button>
-        <p class="note">Add only reads the rating. Verify also proves the account is yours.</p>`;
+      for(const site of ['lichess','chesscom']){
+        const e=p.elos?.[site];
+        h+=`<h2>${SITES[site]}</h2>`;
+        if(e)h+=`<div class="elocard"><small>${esc(e.user)}</small><strong>${+e.rating||'–'}</strong><small>${e.rating?esc(e.kind)+' rating':'No rated games yet'}</small><button class="pill" data-unlink="${site}">Unlink</button></div>${site==='chesscom'?verifyBox(e):''}`;
+        else if(site==='lichess')h+=native()?'<button class="go" id="li" style="width:100%">Sign in with Lichess</button>':'<p class="note">Sign-in works in the iPhone app.</p>';
+        else h+=`<form class="row" id="cc"><input class="field" id="ccname" maxlength="30" placeholder="Chess.com username" autocapitalize="off" autocorrect="off" autocomplete="off" style="flex:1"><button class="go">Add</button></form>
+          <button class="go" id="ccverify" style="width:100%;margin-top:10px">Verify it's my account</button>
+          <p class="note">Add only reads the rating. Verify also proves the account is yours.</p>`;
+      }
       if(eloMsg)h+=`<p class="note" role="alert">${esc(eloMsg)}</p>`;
-      h+='<p class="note">The rating of your GitHub player also shows on the online leaderboard.</p>';
+      h+='<p class="note">The ratings of your GitHub player also show on the online leaderboard.</p>';
     }
   }else if(tab==='welcome'){
     h+=`<h2>Welcome screen</h2><input class="field" id="ogreet" maxlength="40" value="${esc(S.greet)}" aria-label="Greeting" style="width:100%">
@@ -493,7 +498,7 @@ function settings(tab){
   if($('#newp'))$('#newp').onclick=()=>editor(null);
   if($('#efor'))$('#efor').onchange=e=>{eloFor=e.target.value;eloMsg='';settings(tab)};
   if($('#li'))$('#li').onclick=()=>lichessSignIn(eloFor);
-  if($('#unlink'))$('#unlink').onclick=()=>{delete prof(eloFor).elo;save();pushElo().catch(()=>{});settings(tab)};
+  all('[data-unlink]',b=>b.onclick=()=>{delete prof(eloFor).elos[b.dataset.unlink];save();pushElo().catch(()=>{});settings(tab)});
   if($('#verify'))$('#verify').onclick=async()=>{await startVerify(eloFor);settings(tab)};
   if($('#copy'))$('#copy').onclick=e=>navigator.clipboard?.writeText(e.currentTarget.textContent).then(()=>{eloMsg='Code copied.';settings(tab)}).catch(()=>{});
   if($('#check'))$('#check').onclick=async e=>{e.target.textContent='Checking…';await checkVerify(eloFor);if(lastTab==='elo'&&!el.hidden)settings(tab)};
@@ -501,7 +506,7 @@ function settings(tab){
     const user=$('#ccname').value.trim();
     if(!user){$('#ccname').focus();return}
     e.target.textContent='Checking…';await linkElo(eloFor,'chesscom',user);
-    if(S.session&&prof(eloFor)?.elo)await startVerify(eloFor);
+    if(S.session&&prof(eloFor)?.elos?.chesscom)await startVerify(eloFor);
     if(lastTab==='elo'&&!el.hidden)settings(tab);
   };
   if($('#cc'))$('#cc').onsubmit=async e=>{e.preventDefault();const user=$('#ccname').value.trim();if(!user)return;e.target.querySelector('button').textContent='Checking…';await linkElo(eloFor,'chesscom',user);if(lastTab==='elo'&&!el.hidden)settings(tab)};

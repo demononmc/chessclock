@@ -3,8 +3,11 @@ const { redis, pipeline, cors, send } = require('./_lib');
 // The account name stays on the server.
 const publicElo = text => {
   if (!text) return null;
-  const { site, rating, verified } = JSON.parse(text);
-  return { site, rating, verified };
+  let saved = JSON.parse(text);
+  if (saved.site) saved = { [saved.site]: saved };
+  const out = {};
+  for (const [site, x] of Object.entries(saved)) out[site] = { rating: x.rating, verified: x.verified };
+  return out;
 };
 
 module.exports = async (req, res) => {
