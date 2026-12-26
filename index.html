@@ -212,6 +212,25 @@ html{background:var(--bg)}
 .cols .match small{font-size:.72rem}
 .cols .note{font-size:.78rem;margin:4px}
 .match.done b{margin-block:3px;color:var(--acc)}
+[data-skin=ocean]{--bg:#06151c;--card:#0f2a36;--fg:#d6f1fb;--acc:#4fd1f0;--onacc:#042330;--sec:#1b4252;--onsec:#d6f1fb;--ter:#1b4252;--onter:#d6f1fb;--cont:#0f2a36;--oncont:#d6f1fb;--mute:#d6f1fb;--line:#1b4252}
+[data-skin=forest]{--bg:#0c150e;--card:#1a2b1d;--fg:#e2f2df;--acc:#8fd694;--onacc:#0b2410;--sec:#2c4430;--onsec:#e2f2df;--ter:#2c4430;--onter:#e2f2df;--cont:#1a2b1d;--oncont:#e2f2df;--mute:#e2f2df;--line:#2c4430}
+[data-skin=sunset]{--bg:#1d0f14;--card:#361c25;--fg:#ffe6dc;--acc:#ff9e6b;--onacc:#3a1304;--sec:#55303a;--onsec:#ffe6dc;--ter:#55303a;--onter:#ffe6dc;--cont:#361c25;--oncont:#ffe6dc;--mute:#ffe6dc;--line:#55303a}
+[data-skin=wood]{--bg:#2b1b10;--card:#f0d9b5;--fg:#3b2414;--acc:#b58863;--onacc:#1c0f06;--sec:#5a3d28;--onsec:#f7e7cc;--ter:#5a3d28;--onter:#f7e7cc;--cont:#f0d9b5;--oncont:#3b2414;--mute:#3b2414;--line:#5a3d28}
+[data-skin=black]{--bg:#000000;--card:#111111;--fg:#8d8d8d;--acc:#ffffff;--onacc:#000000;--sec:#222222;--onsec:#eeeeee;--ter:#222222;--onter:#eeeeee;--cont:#111111;--oncont:#8d8d8d;--mute:#8d8d8d;--line:#222222}
+[data-skin=paper]{--bg:#e9e6df;--card:#ffffff;--fg:#1c1b1a;--acc:#1c1b1a;--onacc:#ffffff;--sec:#d8d4ca;--onsec:#1c1b1a;--ter:#d8d4ca;--onter:#1c1b1a;--cont:#ffffff;--oncont:#1c1b1a;--mute:#1c1b1a;--line:#d8d4ca}
+#clock[data-skin],#fx[data-skin]{color:var(--fg)}
+#clock[data-layout=even] .half.big,#clock[data-layout=even] .half.small,#clock[data-layout=minimal] .half.big,#clock[data-layout=minimal] .half.small{flex-grow:1;border-radius:36px}
+#clock[data-layout=focus] .half.big{flex-grow:6}
+#clock[data-layout=minimal] :is(.who,.rating,.meta){display:none}
+#clock[data-layout=minimal] .time{font-size:min(30cqw,60cqh)}
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.swatches button,.layouts button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border-radius:20px;background:var(--card);border:2px solid transparent;font-size:.78rem}
+.swatches button[aria-pressed=true],.layouts button[aria-pressed=true]{border-color:var(--acc)}
+.swatches i{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:linear-gradient(135deg,var(--a) 50%,var(--b) 50%)}
+.layouts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.mini{width:34px;height:60px;display:flex;flex-direction:column;gap:3px}
+.mini i{flex:1;border-radius:7px;background:var(--high);display:grid;place-items:center;font-style:normal;font-size:.6rem}
+.mini i+i{background:var(--acc);color:var(--onacc)}
 </style>
 
 <main id="home" class="screen"></main>
@@ -232,7 +251,7 @@ const $=s=>document.querySelector(s);
 const PICS=['🦁','🦊','🐼','🐸','🦉','🐙','🐯','🐧','🦄','🐲','🐴','👑'];
 const TINTS=['#ffd166','#ff9f80','#a8dadc','#b5e48c','#cdb4db','#ffafcc','#f4a261','#90caf9','#e9c6ff','#95d5b2','#e5c29f','#ffe066'];
 const PRESETS={Bullet:['1+0','1+1','2+1'],Blitz:['3+0','3+2','5+0','5+3','5+5','3+1'],Rapid:['10+0','10+5','15+10','20+0','25+10','30+0'],Classical:['45+15','60+30','90+30']};
-let S={profiles:[],games:[],seat:['',''],flip:true,sound:true,greet:'Hi, chess player',piece:'♞'};
+let S={profiles:[],games:[],seat:['',''],flip:true,sound:true,greet:'Hi, chess player',piece:'♞',skin:'',layout:'grow'};
 let saveOK=true;
 try{Object.assign(S,JSON.parse(localStorage.getItem('chessclock')||'{}'))}catch(e){saveOK=false}
 function save(){try{localStorage.setItem('chessclock',JSON.stringify(S));saveOK=true}catch(e){saveOK=false}}
@@ -610,6 +629,9 @@ function settings(tab){
     h+=`<h2>Welcome screen</h2><input class="field" id="ogreet" maxlength="40" value="${esc(S.greet)}" aria-label="Greeting" style="width:100%">
     <div class="picks">${PIECES.map(c=>`<button type="button" data-piece="${c}" aria-pressed="${S.piece===c}" style="background:var(--sec)">${c}&#xFE0E;</button>`).join('')}</div>`;
   }else{
+    h+=`<h2>Clock colors</h2><div class="swatches">${SKINS.map(([k,n,a,b])=>`<button type="button" data-skinpick="${k}" aria-pressed="${S.skin===k}"><i style="--a:${a};--b:${b}"></i>${n}</button>`).join('')}</div>
+    <h2>Clock layout</h2><div class="layouts">${LAYOUTS.map(([k,n,x,y,t])=>`<button type="button" data-layoutpick="${k}" aria-pressed="${S.layout===k}"><span class="mini" aria-hidden="true"><i style="flex:${x}"></i><i style="flex:${y}">${k==='minimal'?'<b>1:00</b>':''}</i></span>${n}</button>`).join('')}</div>
+    <h2>Other</h2>`;
     h+=`<label class="item"><div>Flip the top clock<br><small>For players sitting face to face</small></div><input type="checkbox" id="oflip" ${S.flip?'checked':''}></label>
     <label class="item"><div>Press sound</div><input type="checkbox" id="osound" ${S.sound?'checked':''}></label>
     <p class="note">Profiles and scores are saved only on this device.</p>`;
@@ -645,6 +667,8 @@ function settings(tab){
   all('[data-delg]',b=>sure(b,()=>{S.games.splice(+b.dataset.delg,1);save();settings(tab)}));
   if($('#ogreet'))$('#ogreet').oninput=e=>{S.greet=e.target.value;save()};
   all('[data-piece]',b=>b.onclick=()=>{S.piece=b.dataset.piece;save();settings(tab)});
+  all('[data-skinpick]',b=>b.onclick=()=>{S.skin=b.dataset.skinpick;save();settings(tab)});
+  all('[data-layoutpick]',b=>b.onclick=()=>{S.layout=b.dataset.layoutpick;save();settings(tab)});
   if($('#oflip'))$('#oflip').onchange=e=>{S.flip=e.target.checked;save()};
   if($('#osound'))$('#osound').onchange=e=>{S.sound=e.target.checked;save()};
   if(old){
@@ -667,6 +691,11 @@ $('#settings').addEventListener('touchend',e=>{
   if(next){e.preventDefault();settings(next[0])}
 });
 
+/* ---------- clock themes ---------- */
+const SKINS=[['','Purple','#6750a4','#e8def8'],['ocean','Ocean','#4fd1f0','#0f2a36'],['forest','Forest','#8fd694','#1a2b1d'],['sunset','Sunset','#ff9e6b','#361c25'],['wood','Wood','#b58863','#f0d9b5'],['black','Black','#ffffff','#111111'],['paper','Paper','#1c1b1a','#ffffff']];
+const LAYOUTS=[['grow','Grow',1,2.4,'0:00'],['even','Even',1,1,'0:00'],['focus','Focus',1,6,'0:00'],['minimal','Big time',1,1,'0']];
+function skin(el){if(S.skin)el.dataset.skin=S.skin;else delete el.dataset.skin;el.dataset.layout=S.layout}
+
 /* ---------- clock ---------- */
 let lastPress=-1e4,G=null,timer=null,ac=null,busy=false,lock=null;
 function fmt(ms){
@@ -681,6 +710,7 @@ function newGame(tc){
   clearInterval(timer);timer=setInterval(tick,50);closeModal();paint();
 }
 function paint(){
+  skin($('#clock'));
   for(const i of [0,1]){
     const el=$('#h'+i);
     el.className='half'+(i===1&&S.flip?' flip':'')+(G.turn===null?'':G.turn===i?' big':' small')+(G.t[i]<=0?' out':'')+(G.t[i]<20000?' low':'');
@@ -757,7 +787,7 @@ function launch(tc,from){
   busy=true;beep(440,.15);
   const r=from.getBoundingClientRect(),at=`${r.left+r.width/2}px ${r.top+r.height/2}px`;
   const card=(i,cls)=>`<div class="card ${cls}">${avatar(prof(S.seat[i]),'WB'[i])}<div>${esc(nameOf(i))}<small>${prof(S.seat[i])?['White','Black'][i]:'Guest'}</small>${eloLine(i).map(t=>`<small>${t}</small>`).join('')}</div></div>`;
-  const fx=document.createElement('div');fx.id='fx';
+  const fx=document.createElement('div');fx.id='fx';skin(fx);
   fx.innerHTML=card(0,'w')+'<div class="badge"><b>VS</b></div>'+card(1,'b')+`<div class="chip">${esc(tc)}</div>`;
   document.body.append(fx);
   const spring='cubic-bezier(.3,1.4,.4,1)';
