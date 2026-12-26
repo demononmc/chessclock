@@ -255,6 +255,14 @@ html{background:var(--bg)}
   .keys{display:block;position:fixed;left:0;right:0;bottom:14px;text-align:center;font-size:.8rem;color:var(--mute);pointer-events:none;z-index:2}
   #clock{padding-bottom:44px}
 }
+/* phones: the two clocks run to the screen edges, with no strip above them */
+@media (pointer:coarse){
+  body:has(#clock:not([hidden]))::before{display:none}
+  #clock{padding:0;background:linear-gradient(var(--bg),var(--bg)) bottom/100% calc(100% - 40px) no-repeat var(--topc,var(--bg))}
+  #clock .half{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+  #clock #h1{border-top-left-radius:0;border-top-right-radius:0;padding-top:env(safe-area-inset-top,0px)}
+  #clock #h0{border-bottom-left-radius:0;border-bottom-right-radius:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+}
 </style>
 
 <main id="home" class="screen"></main>
@@ -298,6 +306,7 @@ function show(id){
   const el=$('#'+id),changed=el.hidden,dir=Math.sign(ORDER.indexOf(id)-ORDER.indexOf(at))||1;
   for(const s of ['home','board','search','settings','clock'])$('#'+s).hidden=s!==id;
   $('#nav').hidden=id==='clock';
+  if(id!=='clock'&&$('meta[name=theme-color]'))theme();
   if(id!=='clock'){
     at=id;$('#ind').style.transform=`translateX(${ORDER.indexOf(id)*100}%)`;
     document.querySelectorAll('[data-nav]').forEach(b=>b.setAttribute('aria-current',b.dataset.nav===id?'page':'false'));
@@ -816,6 +825,15 @@ function paint(){
     el.innerHTML=`<span class="face"><span class="who">${avatar(prof(S.seat[i]),'WB'[i])}${esc(nameOf(i))}</span>${eloLine(i).length?`<span class="rating">${eloLine(i).join(' · ')}</span>`:''}<span class="time">${fmt(G.t[i])}</span><span class="meta">${G.t[i]<=0?'Time!':hint} · ${'White,Black'.split(',')[i]} · ${G.tc}</span></span>`;
   }
   $('#bPause').textContent=G.over?'Rematch':G.paused?'Resume':'Pause';
+  clearTimeout(tinting);tinting=setTimeout(tint,350);
+}
+/* colours the browser's status bar like the top clock, once its fade has finished */
+let tinting=0;
+function tint(){
+  const phone=matchMedia('(pointer:coarse)').matches,on=phone&&!$('#clock').hidden;
+  if(!on)return theme();
+  const c=getComputedStyle($('#h1')).backgroundColor,m=$('meta[name=theme-color]');
+  $('#clock').style.setProperty('--topc',c);if(m)m.content=c;
 }
 function tick(){
   if(!G||G.turn===null||G.paused||G.over)return;
