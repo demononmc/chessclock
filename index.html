@@ -1,12 +1,11 @@
 <!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#141218"><link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="icon" href="/icon-192.png">
+<meta name="theme-color" content="#141218">
+<link rel="apple-touch-icon" href="https://chessclock-ten.vercel.app/apple-touch-icon.png"><link rel="icon" href="https://chessclock-ten.vercel.app/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Chess Clock">
 <style>:root{padding:0;color-scheme:light dark}html{min-height:100vh}body .screen{padding-top:calc(env(safe-area-inset-top) + 16px)}body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--bg);z-index:4}*{box-sizing:border-box}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>Hi chess player clock</title>
 <meta name="claude:search" content="A phone-friendly chess clock with blitz, bullet, rapid and classical presets including increments. Players make profiles with pictures and keep a scoresheet with standings. The side that is running grows large and the waiting side shrinks.">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap">
 <style>
 :root{--bg:#fef7ff;--fg:#1d1b20;--card:#f3edf7;--high:#e6e0e9;--mute:#49454f;--line:#cac4d0;--acc:#6750a4;--onacc:#fff;--cont:#eaddff;--oncont:#21005d;--sec:#e8def8;--onsec:#1d192b;--ter:#ffd8e4;--onter:#31111d;--flag:#b3261e;--disp:'Roboto Flex',Roboto,system-ui,sans-serif;--mono:'Roboto Flex',system-ui,sans-serif;--spring:cubic-bezier(.3,1.5,.5,1)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141218;--fg:#e6e0e9;--card:#211f26;--high:#36343b;--mute:#cac4d0;--line:#49454f;--acc:#d0bcff;--onacc:#381e72;--cont:#4f378b;--oncont:#eaddff;--sec:#4a4458;--onsec:#e8def8;--ter:#633b48;--onter:#ffd8e4;--flag:#b3261e;color-scheme:dark}}
@@ -782,7 +781,10 @@ function installBox(){
   return/iPhone|iPad|iPod/.test(navigator.userAgent)?'<p class="note">In Safari, tap Share, then Add to Home Screen.</p>':'<p class="note">Use Install or Add to Home screen in your browser\'s menu.</p>';
 }
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e});
-if(onSite())navigator.serviceWorker?.register('/sw.js').catch(()=>{});
+if(onSite()){
+  document.head.append(Object.assign(document.createElement('link'),{rel:'manifest',href:'/manifest.webmanifest'}));
+  navigator.serviceWorker?.register('/sw.js').catch(()=>{});
+}
 
 /* swipe between settings tabs */
 let touch=null;
@@ -927,6 +929,9 @@ function launch(tc,from){
   },1900);
 }
 home();
+/* The font comes last: a stalled download must never keep the app from opening. */
+const addFont=()=>document.head.append(Object.assign(document.createElement('link'),{rel:'stylesheet',href:'https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap'}));
+if(document.readyState==='complete')addFont();else addEventListener('load',()=>setTimeout(addFont));
 /* back from Lichess on the website: lichessBack only accepts the state this browser made */
 if(!native()&&location.hash.startsWith('#lichess&')){
   const q=new URLSearchParams(location.hash.slice(9));
