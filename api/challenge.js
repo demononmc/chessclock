@@ -1,4 +1,4 @@
-const { readToken, redis, pipeline, cors, send } = require('./_lib');
+const { readToken, redis, pipeline, finished, cors, send } = require('./_lib');
 
 // A challenge result counts for nobody until the opponent confirms it.
 const OFFER = `
@@ -44,8 +44,10 @@ module.exports = async (req, res) => {
       if (!saved) return send(res, 200, { ok: true });
       if (answer === 'accept') {
         const game = JSON.parse(saved);
-        await redis('EVAL', ACCEPT, '4', inbox, 'stats:' + game.from, 'stats:' + user.id, 'players',
+        const added = await redis('EVAL', ACCEPT, '4', inbox, 'stats:' + game.from, 'stats:' + user.id, 'players',
           id, game.outcome, flip[game.outcome], user.name, game.from, user.id);
+        // Only confirmed challenges are shown publicly.
+        if (added) await finished([game.name, user.name], game.outcome === 'd' ? null : game.outcome === 'w' ? 0 : 1, game.tc).catch(e => console.error(e.message));
       } else {
         await redis('HDEL', inbox, id);
       }

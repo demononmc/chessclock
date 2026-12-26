@@ -203,6 +203,15 @@ html{background:var(--bg)}
 .sides button{flex:1;padding:11px;border-radius:99px;background:#f4f1e6;color:#15161d}
 .sides button+button{background:#111;color:#fff;border:1px solid var(--line)}
 #search{overflow-x:hidden}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}
+.cols h2{margin-top:4px}
+.cols h3{font-size:.75rem;font-weight:600;color:var(--mute);margin:14px 4px 6px}
+.cols .match{padding:12px;gap:8px;border-radius:18px;align-items:flex-start}
+.cols .match i{margin-top:5px;width:8px;height:8px}
+.cols .match b{display:block;font-size:.85rem}
+.cols .match small{font-size:.72rem}
+.cols .note{font-size:.78rem;margin:4px}
+.match.done b{margin-block:3px;color:var(--acc)}
 </style>
 
 <main id="home" class="screen"></main>
@@ -335,7 +344,9 @@ function board(tab){
     h=rank(localRows());
     if(!S.profiles.length)h='<p class="note">Add player profiles in Settings, then save games to rank them.</p>';
   }else if(tab==='live'){
-    h=`<h2>On this phone</h2>${liveHere()?matchCard([nameOf(0),nameOf(1)],G.tc,G.paused?'Paused':'Playing')+'<button class="go" id="resume2" style="width:100%">Resume</button>':'<p class="note">No game in progress.</p>'}<h2>Online</h2><div id="live"><p class="note">Loading…</p></div>`;
+    const past=S.games.slice(0,15).map(g=>doneCard(g.n,g.r===2?null:g.r,g.tc,g.at)).join('');
+    h=`<div class="cols"><section><h2>Live</h2><h3>This phone</h3>${liveHere()?matchCard([nameOf(0),nameOf(1)],G.tc,G.paused?'Paused':'Playing')+'<button class="go" id="resume2" style="width:100%">Resume</button>':'<p class="note">No game in progress.</p>'}<h3>Online</h3><div id="live"><p class="note">Loading…</p></div></section>
+      <section><h2>Finished</h2><h3>This phone</h3>${past||'<p class="note">No saved games yet.</p>'}<h3>Online</h3><div id="done"><p class="note">Loading…</p></div></section></div>`;
   }else if(!SERVER){
     h='<p class="note">Online rankings are not set up yet.</p>';
   }else{
@@ -354,6 +365,7 @@ function board(tab){
   if(S.session&&$('#world')&&!prof(S.me)&&S.profiles.some(p=>p.elos))eloNote('To show your ratings here, choose your profile under "Which player is you?" below.');
   if($('#resume2'))$('#resume2').onclick=resume;
   if($('#live'))api('/api/live').then(list=>{if(seq===boardSeq)$('#live').innerHTML=list.map(m=>matchCard(m.names,m.tc,'Playing')).join('')||'<p class="note">Nobody is playing right now.</p>'}).catch(()=>{if(seq===boardSeq)$('#live').innerHTML='<p class="note">Couldn\'t load live games. Open this tab again to retry.</p>'});
+  if($('#done'))api('/api/live?done=1').then(list=>{if(seq===boardSeq)$('#done').innerHTML=list.filter(m=>m.names).map(m=>doneCard(m.names,m.winner,m.tc,m.at)).join('')||'<p class="note">No finished games yet.</p>'}).catch(()=>{if(seq===boardSeq)$('#done').innerHTML='<p class="note">Couldn\'t load finished games.</p>'});
   if($('#in'))$('#in').onclick=()=>{if(native())return native().postMessage(SERVER+'/api/login');S.webLogin=true;save();location.assign(SERVER+'/api/login?web=1')};
   if($('#out'))$('#out').onclick=()=>{S.session=null;save();board('online')};
   if($('#me'))$('#me').onchange=e=>{S.me=e.target.value;save();board('online')};
@@ -480,6 +492,7 @@ function editor(id){
 
 /* ---------- live games ---------- */
 const liveHere=()=>Boolean(G&&G.turn!==null&&!G.over);
+const doneCard=(names,winner,tc,at)=>`<div class="match done"><div><small>${esc(names[0])} vs ${esc(names[1])}</small><b>${winner===0||winner===1?`🏆 ${esc(names[winner])} won`:'½ Draw'}</b><small>${esc(tc)} · ${new Date(at).toLocaleDateString()}</small></div></div>`;
 const matchCard=(names,tc,status)=>`<div class="match"><i></i><div><b>${esc(names[0])} vs ${esc(names[1])}</b><small>${status} · ${esc(tc)}</small></div></div>`;
 let onAir=false;
 function beat(){

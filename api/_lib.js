@@ -31,6 +31,12 @@ async function call(path, payload) {
 exports.redis = async (...command) => (await call('', command)).result;
 exports.pipeline = async commands => (await call('/pipeline', commands)).map(x => x.result);
 
+// Keeps the 30 most recent finished games for the Live tab. `winner` is 0, 1 or null for a draw.
+exports.finished = (names, winner, tc) => exports.pipeline([
+  ['LPUSH', 'done', JSON.stringify({ names, winner, tc: String(tc).slice(0, 10), at: Date.now() })],
+  ['LTRIM', 'done', '0', '29'],
+]);
+
 // The app's page lives on its own address, so it needs permission to call us.
 exports.cors = (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');

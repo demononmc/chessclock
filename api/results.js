@@ -1,4 +1,4 @@
-const { readToken, redis, cors, send } = require('./_lib');
+const { readToken, redis, finished, cors, send } = require('./_lib');
 
 // Counts each game once, even if the phone sends it again. At most 200 a day per player.
 const ADD = `
@@ -22,7 +22,9 @@ module.exports = async (req, res) => {
       .filter(r => r && /^[0-9a-f-]{36}$/.test(r.id) && ['w', 'd', 'l'].includes(r.outcome))
       .slice(0, 50);
     for (const r of rows) {
-      await redis('EVAL', ADD, '4', `game:${user.id}:${r.id}`, `today:${user.id}`, `stats:${user.id}`, 'players', r.outcome, user.name, user.id);
+      const added = await redis('EVAL', ADD, '4', `game:${user.id}:${r.id}`, `today:${user.id}`, `stats:${user.id}`, 'players', r.outcome, user.name, user.id);
+      // The list is a nicety: a failure here must not make the phone resend the game.
+      if (added) await finished([user.name, 'Guest'], r.outcome === 'd' ? null : r.outcome === 'w' ? 0 : 1, r.tc).catch(e => console.error(e.message));
     }
     send(res, 200, { ok: true });
   } catch (e) {

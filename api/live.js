@@ -19,6 +19,9 @@ module.exports = async (req, res) => {
       await redis('SADD', 'living', user.id);
       return send(res, 200, { ok: true });
     }
+    if (new URL(req.url || '/', 'https://x').searchParams.get('done')) {
+      return send(res, 200, (await redis('LRANGE', 'done', '0', '29')).map(x => JSON.parse(x)));
+    }
     const ids = (await redis('SMEMBERS', 'living')).slice(0, 100);
     const found = ids.length ? await redis('MGET', ...ids.map(id => 'live:' + id)) : [];
     const gone = ids.filter((id, i) => !found[i]);
