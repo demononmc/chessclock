@@ -10,6 +10,16 @@ async function get(url, headers = {}) {
 
 const KINDS = ['rapid', 'blitz', 'bullet', 'classical', 'daily'];
 
+// Once the server has seen the code, it remembers, so the player can remove it.
+const proofKey = (userId, account) => `ccv:${userId}:${account}`;
+async function codeOnProfile(userId, account) {
+  const code = 'CC-' + crypto.createHash('sha256').update(userId + ':' + account).digest('hex').slice(0, 8).toUpperCase();
+  const profile = await get('https://api.chess.com/pub/player/' + account);
+  if (!String(profile.location || '').toUpperCase().includes(code)) return false;
+  await redis('SET', proofKey(userId, account), '1');
+  return true;
+}
+
 async function lookUp(site, { user: name, token }, userId, before) {
   const account = name.toLowerCase();
   let data, verified = Boolean(before?.verified && before.account === account);
@@ -35,9 +45,7 @@ async function lookUp(site, { user: name, token }, userId, before) {
   }
   // The other proof: their code on the Chess.com profile.
   if (!verified && site === 'chesscom') {
-    const code = 'CC-' + crypto.createHash('sha256').update(userId + ':' + account).digest('hex').slice(0, 8).toUpperCase();
-    const profile = await get('https://api.chess.com/pub/player/' + account);
-    verified = String(profile.location || '').toUpperCase().includes(code);
+    verified = Boolean(await redis('GET', proofKey(userId, account))) || await codeOnProfile(userId, account);
   }
   return { rating, verified, account };
 }
@@ -48,7 +56,25 @@ module.exports = async (req, res) => {
   try {
     const user = readToken(req.headers.authorization);
     if (!user) return send(res, 401, { error: 'Sign in again' });
-    const { accounts } = req.body || {};
+    const { accounts, verify } = req.body || {};
+    if (verify) {
+      if (!/^[\w-]{1,30}$/.test(verify)) return send(res, 400, { error: 'Bad account' });
+      const account = verify.toLowerCase();
+      let ok = Boolean(await redis('GET', proofKey(user.id, account)));
+      try {
+        ok = ok || await codeOnProfile(user.id, account);
+      } catch (e) {
+        return send(res, 502, { error: 'Chess.com ' + e.message });
+      }
+      if (ok) {
+        const saved = JSON.parse(await redis('GET', 'elo:' + user.id) || '{}');
+        if (saved.chesscom?.account === account) {
+          saved.chesscom.verified = true;
+          await redis('SET', 'elo:' + user.id, JSON.stringify(saved));
+        }
+      }
+      return send(res, 200, { verified: ok });
+    }
     // An app that hasn't updated yet sends the old shape. Leave its data alone.
     if (!accounts) return send(res, 200, { ok: true });
 
@@ -67,7 +93,8 @@ module.exports = async (req, res) => {
         // Use the number the phone read, marked unverified, or keep what we had.
         const account = a.user.toLowerCase(), sent = Math.round(Number(a.rating));
         const same = old[site]?.account === account ? old[site] : null;
-        if (sent > 0 && sent < 4000) next[site] = { rating: sent, verified: Boolean(same?.verified), account };
+        const proof = site === 'chesscom' && await redis('GET', proofKey(user.id, account));
+        if (sent > 0 && sent < 4000) next[site] = { rating: sent, verified: Boolean(same?.verified || proof), account };
         else if (same) next[site] = same;
         else failed = `${site === 'lichess' ? 'Lichess' : 'Chess.com'} ${e.message}`;
       }
@@ -80,7 +107,7 @@ module.exports = async (req, res) => {
     await redis('SET', 'elo:' + user.id, JSON.stringify(next));
     await redis('HSET', 'stats:' + user.id, 'name', user.name);
     await redis('SADD', 'players', user.id);
-    send(res, failed ? 502 : 200, failed ? { error: failed } : { ok: true });
+    send(res, failed ? 502 : 200, failed ? { error: failed } : { ok: true, chesscom: next.chesscom ? next.chesscom.verified : null });
   } catch (e) {
     send(res, 500, { error: e.message });
   }

@@ -412,7 +412,10 @@ async function pushElo(){
   if(!S.session||!SERVER||!p)return;
   const accounts={};
   for(const [site,e] of Object.entries(p.elos||{}))accounts[site]={user:e.user,token:e.token,rating:e.rating};
-  await api('/api/elo',{method:'POST',body:JSON.stringify({accounts})},S.session.access);
+  const out=await api('/api/elo',{method:'POST',body:JSON.stringify({accounts})},S.session.access);
+  /* the server's answer wins over what this phone remembers */
+  const cc=p.elos?.chesscom;
+  if(cc&&typeof out.chesscom==='boolean'&&cc.verified!==out.chesscom){cc.verified=out.chesscom;save()}
 }
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 async function lichessSignIn(id){
@@ -442,13 +445,13 @@ async function startVerify(id){
   e.code={by:S.session.id,value:await ccCode(e.user)};eloMsg='';save();
 }
 async function checkVerify(id){
-  const e=prof(id)?.elos?.chesscom;if(!e?.code)return;
+  const e=prof(id)?.elos?.chesscom;if(!e||!S.session)return;
   try{
-    const data=await getJSON('https://api.chess.com/pub/player/'+encodeURIComponent(e.user.toLowerCase()),{cache:'no-store'});
-    if(!String(data.location||'').toUpperCase().includes(e.code.value)){eloMsg="The code isn't on your profile yet. Chess.com can take a while to update, so try again later.";return}
+    const out=await api('/api/elo',{method:'POST',body:JSON.stringify({verify:e.user})},S.session.access);
+    if(!out.verified){eloMsg="The server doesn't see the code on your profile yet. Chess.com can take a while to update, so try again later.";return}
     e.verified=true;e.verifiedBy=S.session.id;delete e.code;eloMsg='';save();
     if(S.me===id)await pushElo().catch(()=>{});
-  }catch(err){eloMsg="Couldn't reach Chess.com. Try again."}
+  }catch(err){eloMsg=`Couldn't check (${err.message}). Try again.`}
 }
 function verifyBox(e){
   if(e.verified)return'<p class="note">✓ Verified as your account</p>';
