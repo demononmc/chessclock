@@ -14,8 +14,23 @@ const KINDS = ['rapid', 'blitz', 'bullet', 'classical', 'daily'];
 const proofKey = (userId, account) => `ccv:${userId}:${account}`;
 async function codeOnProfile(userId, account) {
   const code = 'CC-' + crypto.createHash('sha256').update(userId + ':' + account).digest('hex').slice(0, 8).toUpperCase();
-  const profile = await get('https://api.chess.com/pub/player/' + account);
-  if (!String(profile.location || '').toUpperCase().includes(code)) return false;
+  // Chess.com can serve an old cached copy, so ask with a unique address first,
+  // then the plain one. Either showing the code is proof.
+  const url = 'https://api.chess.com/pub/player/' + account;
+  let found = false, problem;
+  for (const address of [`${url}?t=${Date.now()}`, url]) {
+    try {
+      const profile = await get(address, { 'Cache-Control': 'no-cache' });
+      problem = null;
+      found = String(profile.location || '').toUpperCase().includes(code);
+      console.log('chess.com check', address === url ? 'plain' : 'fresh', found);
+      if (found) break;
+    } catch (e) {
+      problem = problem === null ? null : e;
+    }
+  }
+  if (problem) throw problem;
+  if (!found) return false;
   await redis('SET', proofKey(userId, account), '1');
   return true;
 }
