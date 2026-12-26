@@ -265,7 +265,7 @@ let boardTab='local',boardMsg='',boardSeq=0,syncing=false;
 const native=()=>window.webkit?.messageHandlers?.login;
 async function api(path,opt={},tok){
   const r=await fetch(SERVER+path,{...opt,headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})}});
-  if(!r.ok){const e=new Error('Request failed');e.status=r.status;throw e}
+  if(!r.ok){const e=new Error((await r.json().catch(()=>({}))).error||'error '+r.status);e.status=r.status;throw e}
   return r.json();
 }
 window.onLogin=back=>{
@@ -296,7 +296,7 @@ async function sync(){
   finally{syncing=false}
 }
 const face=r=>r.gh?`<span class="av gh">${esc((r.name||'?')[0].toUpperCase())}<img src="https://avatars.githubusercontent.com/u/${+r.gh}?s=96" alt="" onerror="this.remove()"></span>`:avatar(r.p,(r.name||'?')[0].toUpperCase());
-const cell=(e,site)=>`<b class="elo">${+e?.rating||'–'}${e?.rating&&site==='chesscom'&&e.verified===false?'<small>unverified</small>':''}</b>`;
+const cell=(e,site)=>`<b class="elo">${+e?.rating||'–'}${e?.rating&&e.verified===false?'<small>unverified</small>':''}</b>`;
 const rank=rows=>rows.length?`<div class="lb"><div class="lbhead"><span>Player</span><b>Pts</b><b>Lichess</b><b>Chess.com</b></div>${rows.map((r,i)=>`<div class="lbrow${r.you?' you':''}" style="--n:${Math.min(i,12)}"><span class="pos">${['🥇','🥈','🥉'][i]||i+1}</span>${face(r)}<div class="nm">${esc(r.name)}<small>${+r.w}W · ${+r.d}D · ${+r.l}L</small></div><b>${+r.points}</b>${cell(r.elo?.lichess,'lichess')}${cell(r.elo?.chesscom,'chesscom')}</div>`).join('')}</div>`:'<p class="note">No results yet.</p>';
 function localRows(){
   return S.profiles.map(p=>{
@@ -333,7 +333,7 @@ function board(tab){
   if($('#out'))$('#out').onclick=()=>{S.session=null;save();board('online')};
   if($('#me'))$('#me').onchange=e=>{S.me=e.target.value;save();board('online')};
   refreshElo().then(changed=>{if(changed&&seq===boardSeq&&!el.hidden)board(tab)});
-  if($('#world'))sync().catch(()=>{}).then(()=>pushElo()).catch(()=>{if(seq===boardSeq)eloNote("Your ratings couldn't be sent just now. Open this tab again to retry.")}).then(()=>api('/api/leaderboard'))
+  if($('#world'))sync().catch(()=>{}).then(()=>pushElo()).catch(e=>{if(seq===boardSeq)eloNote(`Your ratings couldn't be sent (${e.message}). Open this tab again to retry.`)}).then(()=>api('/api/leaderboard'))
     .then(rows=>{if(seq===boardSeq){$('#world').innerHTML=rank(rows.map(r=>({...r,gh:r.id,you:r.id===S.session?.id})));$('#world').closest('.screen').classList.add('anim')}})
     .catch(()=>{if(seq===boardSeq)$('#world').innerHTML='<p class="note">Couldn\'t load rankings. Check your connection and open this tab again.</p>'});
 }
@@ -374,7 +374,7 @@ async function pushElo(){
   const p=prof(S.me);
   if(!S.session||!SERVER||!p)return;
   const accounts={};
-  for(const [site,e] of Object.entries(p.elos||{}))accounts[site]={user:e.user,token:e.token};
+  for(const [site,e] of Object.entries(p.elos||{}))accounts[site]={user:e.user,token:e.token,rating:e.rating};
   await api('/api/elo',{method:'POST',body:JSON.stringify({accounts})},S.session.access);
 }
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');

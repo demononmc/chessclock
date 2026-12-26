@@ -3,28 +3,37 @@ const { readToken, redis, cors, send } = require('./_lib');
 
 // The server reads the ratings itself, so a phone can't just make up a number.
 async function get(url, headers = {}) {
-  const r = await fetch(url, { headers: { 'User-Agent': 'chessclock', ...headers } });
-  if (!r.ok) throw new Error('Rating lookup failed');
+  const r = await fetch(url, { headers: { 'User-Agent': 'chessclock', Accept: 'application/json', ...headers } });
+  if (!r.ok) throw new Error('error ' + r.status);
   return r.json();
 }
 
+const KINDS = ['rapid', 'blitz', 'bullet', 'classical', 'daily'];
+
 async function lookUp(site, { user: name, token }, userId, before) {
   const account = name.toLowerCase();
-  const data = site === 'lichess'
-    ? await get('https://lichess.org/api/user/' + account)
-    : await get(`https://api.chess.com/pub/player/${account}/stats`);
+  let data, verified = Boolean(before?.verified && before.account === account);
+  if (site === 'lichess') {
+    // A signed-in request proves ownership and has its own rate limit, so try it first.
+    if (token) {
+      try {
+        const me = await get('https://lichess.org/api/account', { Authorization: 'Bearer ' + token });
+        if (me.id === account) { data = me; verified = true; }
+      } catch (e) {
+        console.error('lichess token', e.message);
+      }
+    }
+    data = data || await get('https://lichess.org/api/user/' + account);
+  } else {
+    data = await get(`https://api.chess.com/pub/player/${account}/stats`);
+  }
   let rating = 0;
-  for (const kind of ['rapid', 'blitz', 'bullet', 'classical', 'daily']) {
+  for (const kind of KINDS) {
     const x = site === 'lichess' ? data.perfs?.[kind] : data['chess_' + kind];
     rating = Number(site === 'lichess' ? (x?.games ? x.rating : 0) : x?.last?.rating) || 0;
     if (rating) break;
   }
-  // Proof the account is theirs: a Lichess sign-in, or their code on the Chess.com profile.
-  let verified = Boolean(before?.verified && before.account === account);
-  if (!verified && site === 'lichess' && token) {
-    const me = await get('https://lichess.org/api/account', { Authorization: 'Bearer ' + token });
-    verified = me.id === account;
-  }
+  // The other proof: their code on the Chess.com profile.
   if (!verified && site === 'chesscom') {
     const code = 'CC-' + crypto.createHash('sha256').update(userId + ':' + account).digest('hex').slice(0, 8).toUpperCase();
     const profile = await get('https://api.chess.com/pub/player/' + account);
@@ -46,7 +55,7 @@ module.exports = async (req, res) => {
     let old = JSON.parse(await redis('GET', 'elo:' + user.id) || '{}');
     if (old.site) old = { [old.site]: old };
     const next = {};
-    let failed = false;
+    let failed = '';
     for (const site of ['lichess', 'chesscom']) {
       const a = accounts[site];
       if (!a) continue;
@@ -54,20 +63,24 @@ module.exports = async (req, res) => {
       try {
         next[site] = await lookUp(site, a, user.id, old[site]);
       } catch (e) {
-        // Keep what we had if that site is unreachable right now.
-        if (old[site]?.account === a.user.toLowerCase()) next[site] = old[site];
-        else failed = true;
+        console.error(site, e.message);
+        // Use the number the phone read, marked unverified, or keep what we had.
+        const account = a.user.toLowerCase(), sent = Math.round(Number(a.rating));
+        const same = old[site]?.account === account ? old[site] : null;
+        if (sent > 0 && sent < 4000) next[site] = { rating: sent, verified: Boolean(same?.verified), account };
+        else if (same) next[site] = same;
+        else failed = `${site === 'lichess' ? 'Lichess' : 'Chess.com'} ${e.message}`;
       }
     }
     if (!Object.keys(next).length) {
-      if (failed) return send(res, 502, { error: 'Rating sites unreachable' });
+      if (failed) return send(res, 502, { error: failed });
       await redis('DEL', 'elo:' + user.id);
       return send(res, 200, { ok: true });
     }
     await redis('SET', 'elo:' + user.id, JSON.stringify(next));
     await redis('HSET', 'stats:' + user.id, 'name', user.name);
     await redis('SADD', 'players', user.id);
-    send(res, failed ? 502 : 200, failed ? { error: 'A rating site was unreachable' } : { ok: true });
+    send(res, failed ? 502 : 200, failed ? { error: failed } : { ok: true });
   } catch (e) {
     send(res, 500, { error: e.message });
   }
