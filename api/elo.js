@@ -18,11 +18,14 @@ async function codeOnProfile(userId, account) {
   // then the plain one. Either showing the code is proof.
   const url = 'https://api.chess.com/pub/player/' + account;
   let found = false, problem;
+  const seen = []; // the Location text each address returned, to explain a failed check
   for (const address of [`${url}?t=${Date.now()}`, url]) {
     try {
       const profile = await get(address, { 'Cache-Control': 'no-cache' });
       problem = null;
-      found = String(profile.location || '').toUpperCase().includes(code);
+      const location = String(profile.location || '').slice(0, 40);
+      if (!seen.includes(location)) seen.push(location);
+      found = location.toUpperCase().includes(code);
       console.log('chess.com check', address === url ? 'plain' : 'fresh', found);
       if (found) break;
     } catch (e) {
@@ -30,9 +33,8 @@ async function codeOnProfile(userId, account) {
     }
   }
   if (problem) throw problem;
-  if (!found) return false;
-  await redis('SET', proofKey(userId, account), '1');
-  return true;
+  if (found) await redis('SET', proofKey(userId, account), '1');
+  return { found, seen, code };
 }
 
 async function lookUp(site, { user: name, token }, userId, before) {
@@ -60,7 +62,7 @@ async function lookUp(site, { user: name, token }, userId, before) {
   }
   // The other proof: their code on the Chess.com profile.
   if (!verified && site === 'chesscom') {
-    verified = Boolean(await redis('GET', proofKey(userId, account))) || await codeOnProfile(userId, account);
+    verified = Boolean(await redis('GET', proofKey(userId, account))) || (await codeOnProfile(userId, account)).found;
   }
   return { rating, verified, account };
 }
@@ -76,8 +78,9 @@ module.exports = async (req, res) => {
       if (!/^[\w-]{1,30}$/.test(verify)) return send(res, 400, { error: 'Bad account' });
       const account = verify.toLowerCase();
       let ok = Boolean(await redis('GET', proofKey(user.id, account)));
+      let check;
       try {
-        ok = ok || await codeOnProfile(user.id, account);
+        if (!ok) ok = (check = await codeOnProfile(user.id, account)).found;
       } catch (e) {
         return send(res, 502, { error: 'Chess.com ' + e.message });
       }
@@ -88,7 +91,7 @@ module.exports = async (req, res) => {
           await redis('SET', 'elo:' + user.id, JSON.stringify(saved));
         }
       }
-      return send(res, 200, { verified: ok });
+      return send(res, 200, { verified: ok, seen: check?.seen, want: check?.code });
     }
     // An app that hasn't updated yet sends the old shape. Leave its data alone.
     if (!accounts) return send(res, 200, { ok: true });

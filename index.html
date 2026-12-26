@@ -476,7 +476,9 @@ async function checkVerify(id){
   const e=prof(id)?.elos?.chesscom;if(!e||!S.session)return;
   try{
     const out=await api('/api/elo',{method:'POST',body:JSON.stringify({verify:e.user})},S.session.access);
-    if(!out.verified){eloMsg="The server doesn't see the code on your profile yet. Chess.com can take a while to update, so try again later.";return}
+    if(!out.verified){
+      const seen=(out.seen||[]).map(x=>x?`“${x}”`:'empty').join(' and ');
+      eloMsg=seen?`Not verified yet. The server reads the Location on ${e.user} as ${seen}, and needs ${out.want}. If your profile already shows the code, Chess.com is still sending an old copy, so try again later.`:"Not verified yet. Try again later.";return}
     e.verified=true;e.verifiedBy=S.session.id;delete e.code;eloMsg='';save();
     if(S.me===id)await pushElo().catch(()=>{});
   }catch(err){eloMsg=`Couldn't check (${err.message}). Try again.`}
