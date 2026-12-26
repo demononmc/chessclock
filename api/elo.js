@@ -46,20 +46,28 @@ module.exports = async (req, res) => {
     let old = JSON.parse(await redis('GET', 'elo:' + user.id) || '{}');
     if (old.site) old = { [old.site]: old };
     const next = {};
+    let failed = false;
     for (const site of ['lichess', 'chesscom']) {
       const a = accounts[site];
       if (!a) continue;
       if (!/^[\w-]{1,30}$/.test(a.user)) return send(res, 400, { error: 'Bad account' });
-      next[site] = await lookUp(site, a, user.id, old[site]);
+      try {
+        next[site] = await lookUp(site, a, user.id, old[site]);
+      } catch (e) {
+        // Keep what we had if that site is unreachable right now.
+        if (old[site]?.account === a.user.toLowerCase()) next[site] = old[site];
+        else failed = true;
+      }
     }
     if (!Object.keys(next).length) {
+      if (failed) return send(res, 502, { error: 'Rating sites unreachable' });
       await redis('DEL', 'elo:' + user.id);
       return send(res, 200, { ok: true });
     }
     await redis('SET', 'elo:' + user.id, JSON.stringify(next));
     await redis('HSET', 'stats:' + user.id, 'name', user.name);
     await redis('SADD', 'players', user.id);
-    send(res, 200, { ok: true });
+    send(res, failed ? 502 : 200, failed ? { error: 'A rating site was unreachable' } : { ok: true });
   } catch (e) {
     send(res, 500, { error: e.message });
   }

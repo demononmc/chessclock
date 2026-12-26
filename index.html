@@ -183,6 +183,11 @@ html{background:var(--bg)}
 .code{display:block;width:100%;background:var(--high);border-radius:16px;padding:14px;font-size:1.6rem;font-weight:800;letter-spacing:.08em;user-select:all;-webkit-user-select:all}
 .lbrow .av{width:36px;height:36px;font-size:20px}
 .lbrow>b{font-size:1rem}
+.pn{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pn small{display:block;font-size:.72rem;font-weight:500;opacity:.8}
+.vs span.p:last-of-type .pn{text-align:right}
+.rating{font-size:min(.85rem,8cqh);font-weight:700;opacity:.85;margin-bottom:4px;white-space:nowrap}
+.card small+small{color:var(--acc);font-weight:700}
 </style>
 
 <main id="home" class="screen"></main>
@@ -208,6 +213,7 @@ try{Object.assign(S,JSON.parse(localStorage.getItem('chessclock')||'{}'))}catch(
 function save(){try{localStorage.setItem('chessclock',JSON.stringify(S));saveOK=true}catch(e){saveOK=false}}
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const prof=id=>S.profiles.find(p=>p.id===id);
+const eloLine=i=>Object.values(prof(S.seat[i])?.elos||{}).filter(e=>e.rating).map(e=>`${e.site==='lichess'?'Lichess':'Chess.com'} ${+e.rating}`);
 const nameOf=i=>prof(S.seat[i])?.name||['White','Black'][i];
 function avatar(p,fallback){
   if(p?.photo)return `<span class="av"><img src="${p.photo}" alt=""></span>`;
@@ -240,7 +246,7 @@ const title=t=>(t.trim()||'Hi, chess player').split(/\s+/).reduce((o,w)=>{o.html
 function home(){
   $('#home').innerHTML=`<div class="wrap"><div class="top"><span class="knight" aria-hidden="true">${S.piece}&#xFE0E;</span></div>
   <h1 aria-label="${esc(S.greet)}">${title(S.greet)}</h1><div class="note">Pick a time control. Minutes + seconds added per move.</div>
-  <button class="vs" data-go="players" aria-label="Change players"><span class="p">${avatar(prof(S.seat[0]),'W')}${esc(nameOf(0))}</span><b>vs</b><span class="p">${avatar(prof(S.seat[1]),'B')}${esc(nameOf(1))}</span></button>
+  <button class="vs" data-go="players" aria-label="Change players"><span class="p">${avatar(prof(S.seat[0]),'W')}<span class="pn">${esc(nameOf(0))}${eloLine(0).map(t=>`<small>${t}</small>`).join('')}</span></span><b>vs</b><span class="p">${avatar(prof(S.seat[1]),'B')}<span class="pn">${esc(nameOf(1))}${eloLine(1).map(t=>`<small>${t}</small>`).join('')}</span></span></button>
   ${Object.entries(PRESETS).map(([k,v])=>`<h2>${k}</h2><div class="grid">${v.map(t=>`<button class="preset" data-t="${t}">${t}</button>`).join('')}</div>`).join('')}
   <h2>Custom</h2><form class="row" id="custom"><input class="field" id="cm" type="number" min="1" max="300" value="7" style="width:80px" aria-label="Minutes"><span>min +</span><input class="field" id="ci" type="number" min="0" max="180" value="2" style="width:80px" aria-label="Increment seconds"><span>sec</span><button class="go">Start</button></form></div>`;
   $('#home').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>settings(b.dataset.go));
@@ -248,6 +254,7 @@ function home(){
   $('#custom').onsubmit=e=>{e.preventDefault();const m=Math.min(300,Math.max(1,parseInt($('#cm').value)||5)),i=Math.min(180,Math.max(0,parseInt($('#ci').value)||0));launch(m+'+'+i,e.target.querySelector('button'))};
   stagger($('#home'));
   show('home');
+  refreshElo().then(changed=>{if(changed&&!$('#home').hidden)home()});
 }
 function stagger(el){el.classList.add('anim');el.querySelectorAll('.wrap>*:not(.grid),.preset').forEach((x,i)=>x.style.setProperty('--n',i));el.querySelectorAll('.item,tr').forEach((x,i)=>x.style.setProperty('--n',Math.min(i,12)))}
 
@@ -298,6 +305,7 @@ function localRows(){
     return{p,name:p.name,w,d,l,points:w+d/2,elo:p.elos};
   }).sort((a,b)=>b.points-a.points||a.l-b.l);
 }
+function eloNote(text){const n=$('#enote');if(n){n.textContent=text;n.hidden=false}}
 function board(tab){
   const el=$('#board'),slide=!el.hidden&&tab!==boardTab&&!calm(),seq=++boardSeq;
   boardTab=tab;
@@ -314,17 +322,18 @@ function board(tab){
       <p class="note">Games you save with this profile count online.</p>`;
     else h=native()?'<button class="go" id="in" style="width:100%">Sign in with GitHub</button>':'<p class="note">Install the latest iPhone app to sign in.</p>';
     if(boardMsg)h+=`<p class="note">${esc(boardMsg)}</p>`;
-    h='<h2>Online players</h2><div id="world"><p class="note">Loading…</p></div><h2>Your account</h2>'+h;
+    h='<h2>Online players</h2><p class="note" id="enote" role="status" hidden></p><div id="world"><p class="note">Loading…</p></div><h2>Your account</h2>'+h;
   }
   el.innerHTML=`<div class="wrap"><h1 style="margin:0;font-size:2rem">Leaderboard</h1><div class="tabs">${[['local','This phone'],['online','Online']].map(([k,n])=>`<button data-board="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}</div><div class="panel">${h}</div></div>`;
   show('board');
   if(slide)el.querySelector('.panel').animate([{transform:`translateX(${tab==='online'?100:-100}%)`},{transform:'none'}],{duration:360,easing:'cubic-bezier(.2,.8,.2,1)'});
   el.querySelectorAll('[data-board]').forEach(b=>b.onclick=()=>board(b.dataset.board));
+  if(S.session&&$('#world')&&!prof(S.me)&&S.profiles.some(p=>p.elos))eloNote('To show your ratings here, choose your profile under "Which player is you?" below.');
   if($('#in'))$('#in').onclick=()=>native().postMessage(SERVER+'/api/login');
   if($('#out'))$('#out').onclick=()=>{S.session=null;save();board('online')};
   if($('#me'))$('#me').onchange=e=>{S.me=e.target.value;save();board('online')};
   refreshElo().then(changed=>{if(changed&&seq===boardSeq&&!el.hidden)board(tab)});
-  if($('#world'))sync().catch(()=>{}).then(()=>pushElo()).catch(()=>{}).then(()=>api('/api/leaderboard'))
+  if($('#world'))sync().catch(()=>{}).then(()=>pushElo()).catch(()=>{if(seq===boardSeq)eloNote("Your ratings couldn't be sent just now. Open this tab again to retry.")}).then(()=>api('/api/leaderboard'))
     .then(rows=>{if(seq===boardSeq){$('#world').innerHTML=rank(rows.map(r=>({...r,gh:r.id,you:r.id===S.session?.id})));$('#world').closest('.screen').classList.add('anim')}})
     .catch(()=>{if(seq===boardSeq)$('#world').innerHTML='<p class="note">Couldn\'t load rankings. Check your connection and open this tab again.</p>'});
 }
@@ -556,7 +565,7 @@ function paint(){
     el.className='half'+(i===1&&S.flip?' flip':'')+(G.turn===null?'':G.turn===i?' big':' small')+(G.t[i]<=0?' out':'')+(G.t[i]<20000?' low':'');
     $('#clock').classList.toggle('paused',G.paused&&!G.over);
     const hint=G.turn===null?(i===0?'Tap to start your clock':'White starts'):G.turn===i&&!G.over?'Tap after your move':`Moves ${G.moves[i]}`;
-    el.innerHTML=`<span class="face"><span class="who">${avatar(prof(S.seat[i]),'WB'[i])}${esc(nameOf(i))}</span><span class="time">${fmt(G.t[i])}</span><span class="meta">${G.t[i]<=0?'Time!':hint} · ${'White,Black'.split(',')[i]} · ${G.tc}</span></span>`;
+    el.innerHTML=`<span class="face"><span class="who">${avatar(prof(S.seat[i]),'WB'[i])}${esc(nameOf(i))}</span>${eloLine(i).length?`<span class="rating">${eloLine(i).join(' · ')}</span>`:''}<span class="time">${fmt(G.t[i])}</span><span class="meta">${G.t[i]<=0?'Time!':hint} · ${'White,Black'.split(',')[i]} · ${G.tc}</span></span>`;
   }
   $('#bPause').textContent=G.over?'Rematch':G.paused?'Resume':'Pause';
 }
@@ -625,7 +634,7 @@ function launch(tc,from){
   if(calm())return open();
   busy=true;beep(440,.15);
   const r=from.getBoundingClientRect(),at=`${r.left+r.width/2}px ${r.top+r.height/2}px`;
-  const card=(i,cls)=>`<div class="card ${cls}">${avatar(prof(S.seat[i]),'WB'[i])}<div>${esc(nameOf(i))}<small>${prof(S.seat[i])?['White','Black'][i]:'Guest'}</small></div></div>`;
+  const card=(i,cls)=>`<div class="card ${cls}">${avatar(prof(S.seat[i]),'WB'[i])}<div>${esc(nameOf(i))}<small>${prof(S.seat[i])?['White','Black'][i]:'Guest'}</small>${eloLine(i).map(t=>`<small>${t}</small>`).join('')}</div></div>`;
   const fx=document.createElement('div');fx.id='fx';
   fx.innerHTML=card(0,'w')+'<div class="badge"><b>VS</b></div>'+card(1,'b')+`<div class="chip">${esc(tc)}</div>`;
   document.body.append(fx);
