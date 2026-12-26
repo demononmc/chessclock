@@ -262,13 +262,46 @@ html{background:var(--bg)}
   #clock #h1{border-top-left-radius:0;border-top-right-radius:0;padding-top:env(safe-area-inset-top,0px)}
   #clock #h0{border-bottom-left-radius:0;border-bottom-right-radius:0;padding-bottom:env(safe-area-inset-bottom,0px)}
 }
+#nav{grid-template-columns:repeat(5,1fr);width:min(400px,calc(100% - 16px))}
+#ind{width:calc((100% - 12px)/5)}
+.wide{display:block;width:100%;margin-top:12px}
+.bclock{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--card);border-radius:20px;padding:10px 18px;margin-bottom:8px;font-weight:600}
+.bclock b{font-size:1.5rem;font-variant-numeric:tabular-nums}
+.bclock.on{background:var(--acc);color:var(--onacc)}
+.said{background:var(--cont);color:var(--oncont);border-radius:24px;padding:12px 18px;margin-bottom:8px;display:grid;gap:4px;justify-items:start}
+.said strong{font-size:1.45rem;line-height:1.2}
+.myclock{margin-bottom:12px}
+.board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;max-width:360px;margin:0 auto;border-radius:12px;overflow:hidden;container-type:inline-size}
+.board.small{max-width:250px;margin-top:12px}
+.sq{position:relative;aspect-ratio:1;display:grid;place-items:center;background:#ecd9b9;color:#6d4a2c;min-width:0}
+.sq.d{background:#a97c50;color:#fbeed6}
+.sq.hit{box-shadow:inset 0 0 0 100px rgba(255,214,0,.45)}
+.sq b{font-size:9.6cqw;line-height:1;font-weight:400}
+.sq .wp{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 1px #000}
+.sq .bp{color:#111;text-shadow:0 0 1px #fff}
+.sq em,.sq u{position:absolute;font-size:2.8cqw;font-style:normal;text-decoration:none;font-weight:700}
+.sq em{left:2px;top:1px}.sq u{right:2px;bottom:0}
+.myclock{display:grid;gap:2px;justify-items:center;width:100%;padding:18px;border-radius:32px;background:var(--card);color:var(--fg)}
+.myclock b{font-size:3rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.myclock.on{background:var(--acc);color:var(--onacc)}
+.myclock:disabled{opacity:.55}
+.pieces,.squares{display:grid;gap:8px}
+.pieces{grid-template-columns:repeat(3,1fr)}
+.squares{grid-template-columns:repeat(4,1fr)}
+.pieces button,.squares button{background:var(--sec);color:var(--onsec);border-radius:18px;padding:12px 4px;font-size:1rem;min-width:0}
+.pieces i{display:block;font-style:normal;font-size:2rem;line-height:1.1}
+.squares button{font-size:1.25rem;padding-block:14px}
+.squares .castle{grid-column:span 2;font-size:.95rem}
+.moves{max-height:4.6em;overflow-y:auto}
+#bot .row{margin-top:10px}
 </style>
 
 <main id="home" class="screen"></main>
 <main id="board" class="screen" hidden></main>
+<main id="bot" class="screen" hidden></main>
 <main id="search" class="screen" hidden></main>
 <main id="settings" class="screen" hidden></main>
-<nav id="nav"><i id="ind"></i><button data-nav="home"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></span>Home</button><button data-nav="board"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V10h4v11zm6 0V3h4v18zm6 0v-7h4v7z"/></svg></span>Leaderboard</button><button data-nav="search"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 1 0 4.2 12.6l5.1 5.1 1.4-1.4-5.1-5.1A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/></svg></span>Search</button><button data-nav="settings"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h10v2H3zm14-2h2v2h2v2h-2v2h-2zM3 16h4v2H3zm8-2h2v2h8v2h-8v2h-2z"/></svg></span>Settings</button></nav>
+<nav id="nav"><i id="ind"></i><button data-nav="home"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></span>Home</button><button data-nav="board"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V10h4v11zm6 0V3h4v18zm6 0v-7h4v7z"/></svg></span>Leaderboard</button><button data-nav="bot"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M13 4.7V7h4a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3h4V4.7a1.6 1.6 0 1 1 2 0zM9 11.5a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zm6 0a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z"/></svg></span>Bot</button><button data-nav="search"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 1 0 4.2 12.6l5.1 5.1 1.4-1.4-5.1-5.1A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/></svg></span>Search</button><button data-nav="settings"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h10v2H3zm14-2h2v2h2v2h-2v2h-2zM3 16h4v2H3zm8-2h2v2h8v2h-8v2h-2z"/></svg></span>Settings</button></nav>
 <section id="clock" hidden>
   <button class="half" id="h1"></button>
   <div class="bar"><button id="bMenu">Menu</button><button id="bPause">Pause</button><button id="bEnd">End game</button></div>
@@ -299,11 +332,11 @@ function avatar(p,fallback){
 }
 const PIECES=['♞','♛','♚','♜','♝','♟'];
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ORDER=['home','board','search','settings'];
+const ORDER=['home','board','bot','search','settings'];
 let at='home';
 function show(id){
   const el=$('#'+id),changed=el.hidden,dir=Math.sign(ORDER.indexOf(id)-ORDER.indexOf(at))||1;
-  for(const s of ['home','board','search','settings','clock'])$('#'+s).hidden=s!==id;
+  for(const s of [...ORDER,'clock'])$('#'+s).hidden=s!==id;
   $('#nav').hidden=id==='clock';
   if(id!=='clock'){document.body.style.background='';if($('meta[name=theme-color]'))theme()}
   if(id!=='clock'){
@@ -427,7 +460,7 @@ function board(tab){
     .then(rows=>{if(seq===boardSeq){$('#world').innerHTML=rank(rows.map(r=>({...r,gh:r.id,you:r.id===S.session?.id})));$('#world').closest('.screen').classList.add('anim')}})
     .catch(()=>{if(seq===boardSeq)$('#world').innerHTML='<p class="note">Couldn\'t load rankings. Check your connection and open this tab again.</p>'});
 }
-document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{const id=b.dataset.nav;if(id==='home')home();else if(id==='board')board(boardTab);else if(id==='search')search();else settings(lastTab||'players')});
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{const id=b.dataset.nav;if(id==='home')home();else if(id==='board')board(boardTab);else if(id==='search')search();else if(id==='bot')bot();else settings(lastTab||'players')});
 
 /* ---------- Elo from Lichess and Chess.com ---------- */
 let eloMsg='';
@@ -927,6 +960,283 @@ function launch(tc,from){
     for(const [q,y] of [['#h1','-100%'],['#h0','100%']])$(q).animate([{transform:`translateY(${y})`},{transform:'none'}],{duration:600,easing:spring});
     fx.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(1.15)'}],{duration:350,fill:'forwards'}).onfinish=()=>{fx.remove();busy=false};
   },1900);
+}
+/* ---------- bot: rules of chess ---------- */
+/* squares run 0..63 from a8 to h1; white pieces are capitals */
+const START={b:[...'rnbqkbnr'+'p'.repeat(8)+'.'.repeat(32)+'P'.repeat(8)+'RNBQKBNR'],w:true,c:'KQkq',ep:-1,half:0};
+const KNIGHT=[[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]],DIAG=[[1,1],[1,-1],[-1,1],[-1,-1]],LINE=[[1,0],[-1,0],[0,1],[0,-1]],STAR=[...DIAG,...LINE];
+const isW=p=>p>='A'&&p<='Z';
+const at_=(sq,dx,dy)=>{const x=(sq&7)+dx,y=(sq>>3)+dy;return x<0||x>7||y<0||y>7?-1:y*8+x};
+const sqName=i=>'abcdefgh'[i&7]+(8-(i>>3));
+function attacked(b,sq,white){
+  const is=(j,k)=>j>=0&&b[j]===(white?k:k.toLowerCase());
+  const dy=white?1:-1;
+  if(is(at_(sq,-1,dy),'P')||is(at_(sq,1,dy),'P'))return true;
+  if(KNIGHT.some(([x,y])=>is(at_(sq,x,y),'N'))||STAR.some(([x,y])=>is(at_(sq,x,y),'K')))return true;
+  for(const [dirs,kind] of [[DIAG,'B'],[LINE,'R']])for(const [x,y] of dirs){
+    for(let j=at_(sq,x,y);j>=0;j=at_(j,x,y)){if(b[j]==='.')continue;if(is(j,kind)||is(j,'Q'))return true;break}
+  }
+  return false;
+}
+const inCheck=(s,white=s.w)=>attacked(s.b,s.b.indexOf(white?'K':'k'),!white);
+function pseudo(s){
+  const out=[],b=s.b,w=s.w;
+  for(let f=0;f<64;f++){
+    const p=b[f];if(p==='.'||isW(p)!==w)continue;
+    const k=p.toUpperCase();
+    const add=(t,extra)=>out.push({f,t,k,...extra});
+    if(k==='P'){
+      const dy=w?-1:1,last=t=>(t>>3)===(w?0:7),pawn=(t,extra)=>last(t)?[...'QRBN'].forEach(pr=>add(t,{...extra,pr})):add(t,extra);
+      const one=at_(f,0,dy);
+      if(one>=0&&b[one]==='.'){pawn(one);const two=at_(f,0,2*dy);if((f>>3)===(w?6:1)&&b[two]==='.')add(two,{two:one})}
+      for(const dx of [-1,1]){const t=at_(f,dx,dy);if(t<0)continue;if(b[t]!=='.'&&isW(b[t])!==w)pawn(t,{x:true});else if(t===s.ep)add(t,{x:true,ep:true})}
+      continue;
+    }
+    const slide=k==='B'||k==='R'||k==='Q';
+    for(const [x,y] of k==='N'?KNIGHT:k==='B'?DIAG:k==='R'?LINE:STAR){
+      for(let t=at_(f,x,y);t>=0;t=at_(t,x,y)){
+        if(b[t]==='.')add(t);else{if(isW(b[t])!==w)add(t,{x:true});break}
+        if(!slide)break;
+      }
+    }
+    const home=w?60:4;
+    if(k==='K'&&f===home&&!attacked(b,home,!w)){
+      if(s.c.includes(w?'K':'k')&&b[home+1]==='.'&&b[home+2]==='.'&&b[home+3]===(w?'R':'r')&&!attacked(b,home+1,!w))add(home+2,{castle:'K'});
+      if(s.c.includes(w?'Q':'q')&&b[home-1]==='.'&&b[home-2]==='.'&&b[home-3]==='.'&&b[home-4]===(w?'R':'r')&&!attacked(b,home-1,!w))add(home-2,{castle:'Q'});
+    }
+  }
+  return out;
+}
+function make(s,m){
+  const b=s.b.slice(),w=s.w,p=b[m.f],took=b[m.t]!=='.';
+  b[m.t]=m.pr?(w?m.pr:m.pr.toLowerCase()):p;b[m.f]='.';
+  if(m.ep)b[m.t+(w?8:-8)]='.';
+  if(m.castle){const from=m.castle==='K'?m.t+1:m.t-2,to=m.castle==='K'?m.t-1:m.t+1;b[to]=b[from];b[from]='.'}
+  let c=s.c;
+  for(const [sq,flags] of [[60,'KQ'],[4,'kq'],[63,'K'],[56,'Q'],[7,'k'],[0,'q']])if(m.f===sq||m.t===sq)for(const x of flags)c=c.replace(x,'');
+  return{b,w:!w,c,ep:m.two??-1,half:m.k==='P'||took?0:s.half+1};
+}
+const legal=s=>pseudo(s).filter(m=>!inCheck(make(s,m),s.w));
+const posKey=s=>s.b.join('')+(s.w?'w':'b')+s.c+(s.ep>=0&&legal(s).some(m=>m.ep)?s.ep:'');
+function ending(s,keys){
+  if(!legal(s).length)return inCheck(s)?(s.w?'black':'white'):'Stalemate';
+  if(s.half>=100)return'Fifty moves without a capture or pawn move';
+  if(keys&&keys.filter(k=>k===posKey(s)).length>=3)return'Same position three times';
+  const left=s.b.map((p,i)=>({p:p.toUpperCase(),i})).filter(x=>x.p!=='.'&&x.p!=='K');
+  if(!left.length||(left.length===1&&'NB'.includes(left[0].p))||left.every(x=>x.p==='B'&&((x.i>>3)+x.i)%2===((left[0].i>>3)+left[0].i)%2))return'Not enough pieces to checkmate';
+  return null;
+}
+/* ---------- bot: choosing a move ---------- */
+const VALUE={P:100,N:320,B:330,R:500,Q:900,K:0};
+function score(s){
+  let n=0,big=0;
+  for(const p of s.b)if('NBRQ'.includes(p.toUpperCase()))big+=VALUE[p.toUpperCase()];
+  const late=big<2600;
+  for(let i=0;i<64;i++){
+    const p=s.b[i];if(p==='.')continue;
+    const w=isW(p),k=p.toUpperCase(),x=i&7,y=w?i>>3:7-(i>>3);
+    const mid=7-Math.abs(x-3.5)-Math.abs(y-3.5);
+    let v=VALUE[k];
+    if(k==='N')v+=mid*8-(y===7?20:0);
+    else if(k==='B')v+=mid*4-(y===7?20:0);
+    else if(k==='P')v+=(6-y)*(late?14:4)+(x===3||x===4?(6-y)*5:0);
+    else if(k==='Q')v+=mid;
+    else if(k==='R')v+=y===1?20:0;
+    else v+=late?mid*10:(y===7?(x===6||x===2||x===1?35:10):-30*(7-y));
+    n+=w?v:-v;
+  }
+  return s.w?n:-n;
+}
+const order=(s,list)=>list.sort((a,b)=>gain(s,b)-gain(s,a));
+const gain=(s,m)=>(m.x?10*VALUE[m.ep?'P':s.b[m.t].toUpperCase()]-VALUE[m.k]+1000:0)+(m.pr?VALUE[m.pr]:0);
+function quiet(s,a,b,depth){
+  const now=score(s);
+  if(now>=b||!depth)return now;
+  if(now>a)a=now;
+  for(const m of order(s,pseudo(s).filter(m=>m.x||m.pr))){
+    const next=make(s,m);if(inCheck(next,s.w))continue;
+    const v=-quiet(next,-b,-a,depth-1);
+    if(v>=b)return v;
+    if(v>a)a=v;
+  }
+  return a;
+}
+function deep(s,depth,a,b,ply,careful){
+  if(!depth)return careful?quiet(s,a,b,6):score(s);
+  let any=false;
+  for(const m of order(s,pseudo(s))){
+    const next=make(s,m);if(inCheck(next,s.w))continue;
+    any=true;
+    const v=-deep(next,depth-1,-b,-a,ply+1,careful);
+    if(v>=b)return v;
+    if(v>a)a=v;
+  }
+  return any?a:inCheck(s)?ply-100000:0;
+}
+const LEVELS={easy:{name:'Easy',depth:1,noise:180,careful:false},medium:{name:'Medium',depth:2,noise:35,careful:true},hard:{name:'Hard',depth:3,noise:8,careful:true}};
+function pick(s,level,keys){
+  const L=LEVELS[level];let best=null,top=-Infinity;
+  for(const m of order(s,legal(s))){
+    const next=make(s,m);
+    const repeat=keys.filter(k=>k===posKey(next)).length>=2;
+    /* the window leaves room for the random nudge, so weaker moves are still compared fairly */
+    const v=(repeat?0:-deep(next,L.depth-1,-Infinity,-(top-L.noise),1,L.careful))+Math.random()*L.noise;
+    if(v>top){top=v;best=m}
+  }
+  return best;
+}
+/* ---------- bot: the game screen ---------- */
+const NAMES={K:'King',Q:'Queen',R:'Rook',B:'Bishop',N:'Knight',P:'Pawn'};
+const GLYPH={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
+let B=null,botTimer=null,botWait=0;
+const setup={level:'medium',side:'w',tc:'10+0'};
+const words=m=>m.castle?`Castles ${m.castle==='K'?'king':'queen'} side`:`${NAMES[m.k]} ${sqName(m.f)} ${m.x?'takes':'to'} ${sqName(m.t)}${m.pr?`, becomes a ${NAMES[m.pr]}`:''}`;
+const check=s=>!inCheck(s)?'':legal(s).length?'. Check':'. Checkmate';
+function short(s,m){
+  if(m.castle)return(m.castle==='K'?'O-O':'O-O-O');
+  const twins=legal(s).filter(x=>x.k===m.k&&x.t===m.t&&x.f!==m.f);
+  const from=m.k==='P'?(m.x?sqName(m.f)[0]:''):!twins.length?'':twins.every(x=>(x.f&7)!==(m.f&7))?sqName(m.f)[0]:twins.every(x=>(x.f>>3)!==(m.f>>3))?sqName(m.f)[1]:sqName(m.f);
+  return(m.k==='P'?'':m.k)+from+(m.x?'x':'')+sqName(m.t)+(m.pr?'='+m.pr:'');
+}
+function say(text){
+  if(!S.sound||!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text.replace(/\b([a-h])([1-8])\b/g,(x,f,r)=>f.toUpperCase()+' '+r));
+  u.lang='en-US';u.rate=.9;speechSynthesis.speak(u);
+}
+function startBot(){
+  const [m,i]=setup.tc.split('+').map(Number),me=setup.side==='r'?(Math.random()<.5?'w':'b'):setup.side;
+  B={s:START,white:me==='w',level:setup.level,tc:setup.tc,inc:i*1000,mine:m*60000,its:m*60000,states:[START],keys:[posKey(START)],log:[],last:null,state:'ready',msg:'',piece:null,to:null,over:'',at:performance.now()};
+  clearTimeout(botWait);clearInterval(botTimer);botTimer=setInterval(botTick,100);
+  say(' ');wake();
+  if(B.white){B.msg='You have White. Start your clock, then make your move on the board.';bot()}else think();
+}
+function botTick(){
+  if(!B)return;
+  const n=performance.now(),gone=n-B.at;B.at=n;
+  if(document.hidden||$('#bot').hidden||(B.state!=='you'&&B.state!=='think'))return;
+  if(B.state==='you'){B.mine=Math.max(0,B.mine-gone);if(!B.mine){finish('You ran out of time. The bot wins.');return}}
+  else B.its=Math.max(1000,B.its-gone);
+  if($('#mytime'))$('#mytime').textContent=fmt(B.mine);
+  if($('#bottime'))$('#bottime').textContent=fmt(B.its);
+}
+/* timers must not pull the player back to this tab */
+const redraw=()=>{if(!$('#bot').hidden)bot()};
+function finish(text){B.state='over';B.over=text;beep(330,.5);say(text);redraw()}
+function play(m){
+  B.log.push(short(B.s,m));
+  B.s=make(B.s,m);B.states.push(B.s);B.keys.push(posKey(B.s));B.last=m;
+}
+function result_(){
+  const e=ending(B.s,B.keys);if(!e)return null;
+  if(e==='white'||e==='black')return(e==='white')===B.white?'Checkmate. You win!':'Checkmate. The bot wins.';
+  return`Draw. ${e}.`;
+}
+function think(){
+  B.state='think';B.msg='The bot is thinking…';B.at=performance.now();bot();
+  const game=B,ply=B.log.length;
+  clearTimeout(botWait);
+  botWait=setTimeout(()=>{
+    if(B!==game||B.log.length!==ply)return;
+    botTick();
+    const m=pick(B.s,B.level,B.keys);
+    play(m);B.its+=B.inc;
+    const text=words(m)+check(B.s);
+    B.said=text;
+    const end=result_();
+    if(end){B.msg=text;finish(end);say(text+'. '+end);return}
+    B.state='ready';B.msg='Make this move for the bot on your board, then start your clock.';beep(590,.1);say(text);redraw();
+  },S.sound&&B.yours?2200:500);
+}
+function chose(m){
+  play(m);B.mine+=B.inc;B.piece=B.to=null;B.said='';
+  const mine=words(m)+check(B.s);
+  B.yours=mine;say('You played '+mine);
+  const end=result_();if(end)return finish(end);
+  think();
+}
+function takeBack(){
+  const back=B.white===B.s.w?2:1;
+  if(B.states.length<=back)return;
+  clearTimeout(botWait);
+  for(let i=0;i<back;i++){B.states.pop();B.keys.pop();B.log.pop()}
+  B.s=B.states.at(-1);B.last=null;B.said=B.yours='';B.piece=B.to=null;B.over='';
+  B.state='enter';B.msg='Taken back. Put the pieces back, then choose the move you really played.';bot();
+}
+function diagram(){
+  const order_=[...Array(64).keys()];if(!B.white)order_.reverse();
+  return`<div class="board${B.state==='enter'?' small':''}" role="img" aria-label="Current position">${order_.map((i,n)=>{
+    const p=B.s.b[i],dark=((i>>3)+i)%2,hit=B.last&&(B.last.f===i||B.last.t===i);
+    return`<span class="sq${dark?' d':''}${hit?' hit':''}">${n%8===0?`<em>${8-(i>>3)}</em>`:''}${n>=56?`<u>${'abcdefgh'[i&7]}</u>`:''}${p==='.'?'':`<b class="${isW(p)?'wp':'bp'}">${GLYPH[p.toUpperCase()]}&#xFE0E;</b>`}</span>`}).join('')}</div>`;
+}
+function picker(){
+  const all=legal(B.s);
+  if(!B.piece)return`<h2>Which piece did you move?</h2><div class="pieces">${[...'PNBRQK'].filter(k=>all.some(m=>m.k===k)).map(k=>`<button type="button" data-piecek="${k}"><i>${GLYPH[k]}&#xFE0E;</i>${NAMES[k]}</button>`).join('')}</div>
+    <button type="button" class="pill wide" data-bot="notyet">I haven't moved yet</button>`;
+  const mine=all.filter(m=>m.k===B.piece);
+  if(B.to===null){
+    const targets=[...new Set(mine.filter(m=>!m.castle).map(m=>m.t))].sort((a,b)=>sqName(a).localeCompare(sqName(b)));
+    return`<h2>Where did your ${NAMES[B.piece].toLowerCase()} go?</h2><div class="squares">${targets.map(t=>`<button type="button" data-to="${t}">${sqName(t)}</button>`).join('')}
+      ${mine.filter(m=>m.castle).map(m=>`<button type="button" class="castle" data-castle="${m.castle}">Castle ${m.castle==='K'?'king':'queen'} side</button>`).join('')}</div>
+      <button type="button" class="pill wide" data-bot="repick">Back</button>`;
+  }
+  const same=mine.filter(m=>m.t===B.to&&!m.castle),froms=[...new Set(same.map(m=>m.f))];
+  const q=froms.length>1&&B.from===null?`<h2>Which ${NAMES[B.piece].toLowerCase()}? Pick where it started</h2><div class="squares">${froms.map(f=>`<button type="button" data-from="${f}">${sqName(f)}</button>`).join('')}</div>`
+    :`<h2>What did your pawn become?</h2><div class="pieces">${[...'QRBN'].map(k=>`<button type="button" data-promo="${k}"><i>${GLYPH[k]}&#xFE0E;</i>${NAMES[k]}</button>`).join('')}</div>`;
+  return q+'<button type="button" class="pill wide" data-bot="repick">Back</button>';
+}
+/* plays the move once piece, square and any extra choice are all known */
+function narrow(){
+  let list=legal(B.s).filter(m=>m.k===B.piece&&m.t===B.to&&!m.castle);
+  if(B.from!==null)list=list.filter(m=>m.f===B.from);
+  if(B.promo)list=list.filter(m=>m.pr===B.promo);
+  if(list.length===1)chose(list[0]);else bot();
+}
+function bot(){
+  const el=$('#bot'),fresh=el.hidden;
+  let h='<div class="wrap">';
+  if(!B){
+    const pills=(key,list)=>`<div class="tabs">${list.map(([v,n])=>`<button type="button" data-set="${key}" data-v="${v}" aria-selected="${setup[key]===v}">${n}</button>`).join('')}</div>`;
+    h+=`<h1 style="margin:0;font-size:2rem">Play the bot</h1><p class="note">Play on a real board. The bot says its move, and you tell it yours.</p>
+      <h2>Level</h2>${pills('level',Object.entries(LEVELS).map(([k,v])=>[k,v.name]))}
+      <h2>You play</h2>${pills('side',[['w','White'],['b','Black'],['r','Random']])}
+      <h2>Time</h2><select class="field" id="bottc" style="width:100%">${Object.entries(PRESETS).map(([k,v])=>`<optgroup label="${k}">${v.map(t=>`<option ${t===setup.tc?'selected':''}>${t}</option>`).join('')}</optgroup>`).join('')}</select>
+      <button type="button" class="go wide" data-bot="start">Start game</button>`;
+  }else{
+    const enter=B.state==='enter';
+    h+=`<div class="bclock${B.state==='think'?' on':''}"><span>Bot · ${LEVELS[B.level].name}</span><b id="bottime">${fmt(B.its)}</b></div>`;
+    if(B.said)h+=`<div class="said" role="status"><small>Bot plays</small><strong>${B.said}</strong><button type="button" class="pill" data-bot="again">Say it again</button></div>`;
+    else if(B.yours&&!enter)h+=`<div class="said" role="status"><small>You played</small><strong>${B.yours}</strong></div>`;
+    h+=`<p class="note" role="status">${B.over||B.msg}</p>`;
+    if(enter)h+=`<div class="bclock"><span>Your clock is stopped</span><b>${fmt(B.mine)}</b></div>`+picker();
+    else if(B.state==='over')h+='<button type="button" class="go wide" data-bot="new">New game</button>';
+    else h+=`<button type="button" class="myclock${B.state==='you'?' on':''}" data-bot="clock" ${B.state==='think'?'disabled':''}><b id="mytime">${fmt(B.mine)}</b><span>${B.state==='you'?'Make your move, then press here':B.state==='think'?'Wait for the bot':'Start my clock'}</span></button>`;
+    h+=diagram();
+    if(B.log.length)h+=`<p class="note moves">${B.log.map((x,i)=>(i%2?'':`${i/2+1}. `)+x).join(' ')}</p>`;
+    h+=`<div class="row">${B.states.length>(B.white===B.s.w?2:1)&&B.state!=='think'?'<button type="button" class="pill" data-bot="undo" style="flex:1">Take back move</button>':''}${B.state!=='over'?'<button type="button" class="pill" data-bot="quit" style="flex:1">New game</button>':''}</div>`;
+  }
+  el.innerHTML=h+'</div>';
+  show('bot');
+  if(fresh){el.scrollTop=0;stagger(el)}else el.classList.remove('anim');
+  el.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{setup[b.dataset.set]=b.dataset.v;bot()});
+  if($('#bottc'))$('#bottc').onchange=e=>{setup.tc=e.target.value};
+  el.querySelectorAll('[data-piecek]').forEach(b=>b.onclick=()=>{B.piece=b.dataset.piecek;B.to=B.from=B.promo=null;bot()});
+  el.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>{B.to=+b.dataset.to;B.from=B.promo=null;narrow()});
+  el.querySelectorAll('[data-from]').forEach(b=>b.onclick=()=>{B.from=+b.dataset.from;narrow()});
+  el.querySelectorAll('[data-promo]').forEach(b=>b.onclick=()=>{B.promo=b.dataset.promo;narrow()});
+  el.querySelectorAll('[data-castle]').forEach(b=>b.onclick=()=>chose(legal(B.s).find(m=>m.castle===b.dataset.castle)));
+  const acts={start:startBot,again:()=>say(B.said),notyet:()=>{B.state='you';B.at=performance.now();bot()},repick:()=>{B.piece=B.to=null;bot()},undo:takeBack,new:()=>{B=null;bot()},
+    clock:()=>{
+      if(B.state==='ready'){B.state='you';B.said=B.yours='';B.msg='Make your move on the board, then press your clock.';}
+      else if(B.state==='you'){botTick();if(B.state!=='you')return;B.state='enter';B.piece=B.to=null;B.msg='Now tell the bot what you played.'}
+      B.at=performance.now();beep(520,.06);navigator.vibrate?.(25);wake();bot();
+      if(B.state==='enter')el.scrollTop=0;
+    }};
+  el.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{
+    if(b.dataset.bot==='quit'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap to confirm';return}
+    if(b.dataset.bot==='quit'){clearTimeout(botWait);B=null;return bot()}
+    acts[b.dataset.bot]();
+  });
 }
 home();
 /* The font comes last: a stalled download must never keep the app from opening. */
