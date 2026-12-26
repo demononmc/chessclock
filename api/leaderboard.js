@@ -22,7 +22,8 @@ module.exports = async (req, res) => {
       return { id, name: s.name, w, d, l, points: w + d / 2, elo: publicElo(found[n * 2 + 1]) };
     });
     rows.sort((a, b) => b.points - a.points || a.l - b.l);
-    send(res, 200, rows.slice(0, 100));
+    const q = String(new URL(req.url || '/', 'https://x').searchParams.get('q') || '').toLowerCase().slice(0, 40);
+    send(res, 200, rows.filter(r => String(r.name).toLowerCase().includes(q)).slice(0, 100));
   } catch (e) {
     send(res, 500, { error: e.message });
   }

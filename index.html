@@ -188,12 +188,28 @@ html{background:var(--bg)}
 .vs span.p:last-of-type .pn{text-align:right}
 .rating{font-size:min(.85rem,8cqh);font-weight:700;opacity:.85;margin-bottom:4px;white-space:nowrap}
 .card small+small{color:var(--acc);font-weight:700}
+#nav{width:min(360px,calc(100% - 24px));grid-template-columns:repeat(4,1fr)}
+#ind{width:calc((100% - 12px)/4)}
+#nav button.dot span::after{content:"";position:absolute;top:8px;margin-left:24px;width:9px;height:9px;border-radius:50%;background:var(--flag)}
+.banner{display:flex;align-items:center;gap:8px;background:var(--cont);color:var(--oncont);border-radius:24px;padding:14px 16px;margin-top:12px;animation:rise .4s var(--spring)}
+.banner div,.match div{flex:1;min-width:0;overflow-wrap:anywhere}
+.banner small,.match small,.player small{display:block;font-size:.8rem;opacity:.75}
+.banner .go,.banner .pill{padding:10px 16px}
+.match{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:20px;padding:16px;margin-bottom:8px;animation:rise .4s var(--spring)}
+.match i{width:10px;height:10px;flex:none;border-radius:50%;background:var(--flag);animation:breathe 1.4s ease-in-out infinite}
+.player{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px 12px;align-items:center;background:var(--card);border-radius:24px;padding:14px;margin-bottom:8px;animation:rise .45s var(--spring) backwards;animation-delay:calc(var(--n)*45ms)}
+.player>div{overflow-wrap:anywhere}
+.sides{grid-column:1/-1;display:flex;gap:8px}
+.sides button{flex:1;padding:11px;border-radius:99px;background:#f4f1e6;color:#15161d}
+.sides button+button{background:#111;color:#fff;border:1px solid var(--line)}
+#search{overflow-x:hidden}
 </style>
 
 <main id="home" class="screen"></main>
 <main id="board" class="screen" hidden></main>
+<main id="search" class="screen" hidden></main>
 <main id="settings" class="screen" hidden></main>
-<nav id="nav"><i id="ind"></i><button data-nav="home"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></span>Home</button><button data-nav="board"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V10h4v11zm6 0V3h4v18zm6 0v-7h4v7z"/></svg></span>Leaderboard</button><button data-nav="settings"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h10v2H3zm14-2h2v2h2v2h-2v2h-2zM3 16h4v2H3zm8-2h2v2h8v2h-8v2h-2z"/></svg></span>Settings</button></nav>
+<nav id="nav"><i id="ind"></i><button data-nav="home"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></span>Home</button><button data-nav="board"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V10h4v11zm6 0V3h4v18zm6 0v-7h4v7z"/></svg></span>Leaderboard</button><button data-nav="search"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 1 0 4.2 12.6l5.1 5.1 1.4-1.4-5.1-5.1A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/></svg></span>Search</button><button data-nav="settings"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h10v2H3zm14-2h2v2h2v2h-2v2h-2zM3 16h4v2H3zm8-2h2v2h8v2h-8v2h-2z"/></svg></span>Settings</button></nav>
 <section id="clock" hidden>
   <button class="half" id="h1"></button>
   <div class="bar"><button id="bMenu">Menu</button><button id="bPause">Pause</button><button id="bEnd">End game</button></div>
@@ -212,21 +228,22 @@ let saveOK=true;
 try{Object.assign(S,JSON.parse(localStorage.getItem('chessclock')||'{}'))}catch(e){saveOK=false}
 function save(){try{localStorage.setItem('chessclock',JSON.stringify(S));saveOK=true}catch(e){saveOK=false}}
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const prof=id=>S.profiles.find(p=>p.id===id);
+const prof=id=>id&&S.rival&&id==='gh:'+S.rival.gh?{id,name:S.rival.name,gh:S.rival.gh,elos:S.rival.elos,pic:-1}:S.profiles.find(p=>p.id===id);
 const eloLine=i=>Object.values(prof(S.seat[i])?.elos||{}).filter(e=>e.rating).map(e=>`${e.site==='lichess'?'Lichess':'Chess.com'} ${+e.rating}`);
 const nameOf=i=>prof(S.seat[i])?.name||['White','Black'][i];
 function avatar(p,fallback){
+  if(p?.gh)return face({gh:p.gh,name:p.name});
   if(p?.photo)return `<span class="av"><img src="${p.photo}" alt=""></span>`;
   const n=p?p.pic:-1;
   return `<span class="av" style="background:${n<0?'#c8cbe0':TINTS[n]}">${n<0?fallback:PICS[n]}</span>`;
 }
 const PIECES=['♞','♛','♚','♜','♝','♟'];
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ORDER=['home','board','settings'];
+const ORDER=['home','board','search','settings'];
 let at='home';
 function show(id){
   const el=$('#'+id),changed=el.hidden,dir=Math.sign(ORDER.indexOf(id)-ORDER.indexOf(at))||1;
-  for(const s of ['home','board','settings','clock'])$('#'+s).hidden=s!==id;
+  for(const s of ['home','board','search','settings','clock'])$('#'+s).hidden=s!==id;
   $('#nav').hidden=id==='clock';
   if(id!=='clock'){
     at=id;$('#ind').style.transform=`translateX(${ORDER.indexOf(id)*100}%)`;
@@ -246,12 +263,16 @@ const title=t=>(t.trim()||'Hi, chess player').split(/\s+/).reduce((o,w)=>{o.html
 function home(){
   $('#home').innerHTML=`<div class="wrap"><div class="top"><span class="knight" aria-hidden="true">${S.piece}&#xFE0E;</span></div>
   <h1 aria-label="${esc(S.greet)}">${title(S.greet)}</h1><div class="note">Pick a time control. Minutes + seconds added per move.</div>
+  ${liveHere()?`<div class="banner"><div><b>Game in progress</b><small>${esc(nameOf(0))} vs ${esc(nameOf(1))} · ${G.tc}</small></div><button class="go" id="resume">Resume</button></div>`:''}
+  ${S.rival&&S.seat.includes('gh:'+S.rival.gh)?`<div class="banner"><div><b>Challenge: ${esc(S.rival.name)}</b><small>They play ${S.seat[0]==='gh:'+S.rival.gh?'White':'Black'}. Pick a time.</small></div><button class="pill" id="unrival">Cancel</button></div>`:''}
   <button class="vs" data-go="players" aria-label="Change players"><span class="p">${avatar(prof(S.seat[0]),'W')}<span class="pn">${esc(nameOf(0))}${eloLine(0).map(t=>`<small>${t}</small>`).join('')}</span></span><b>vs</b><span class="p">${avatar(prof(S.seat[1]),'B')}<span class="pn">${esc(nameOf(1))}${eloLine(1).map(t=>`<small>${t}</small>`).join('')}</span></span></button>
   ${Object.entries(PRESETS).map(([k,v])=>`<h2>${k}</h2><div class="grid">${v.map(t=>`<button class="preset" data-t="${t}">${t}</button>`).join('')}</div>`).join('')}
   <h2>Custom</h2><form class="row" id="custom"><input class="field" id="cm" type="number" min="1" max="300" value="7" style="width:80px" aria-label="Minutes"><span>min +</span><input class="field" id="ci" type="number" min="0" max="180" value="2" style="width:80px" aria-label="Increment seconds"><span>sec</span><button class="go">Start</button></form></div>`;
   $('#home').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>settings(b.dataset.go));
   $('#home').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>launch(b.dataset.t,b));
   $('#custom').onsubmit=e=>{e.preventDefault();const m=Math.min(300,Math.max(1,parseInt($('#cm').value)||5)),i=Math.min(180,Math.max(0,parseInt($('#ci').value)||0));launch(m+'+'+i,e.target.querySelector('button'))};
+  if($('#resume'))$('#resume').onclick=resume;
+  if($('#unrival'))$('#unrival').onclick=()=>{S.seat=S.seat.map(x=>x?.startsWith('gh:')?'':x);S.rival=null;save();home()};
   stagger($('#home'));
   show('home');
   refreshElo().then(changed=>{if(changed&&!$('#home').hidden)home()});
@@ -313,6 +334,8 @@ function board(tab){
   if(tab==='local'){
     h=rank(localRows());
     if(!S.profiles.length)h='<p class="note">Add player profiles in Settings, then save games to rank them.</p>';
+  }else if(tab==='live'){
+    h=`<h2>On this phone</h2>${liveHere()?matchCard([nameOf(0),nameOf(1)],G.tc,G.paused?'Paused':'Playing')+'<button class="go" id="resume2" style="width:100%">Resume</button>':'<p class="note">No game in progress.</p>'}<h2>Online</h2><div id="live"><p class="note">Loading…</p></div>`;
   }else if(!SERVER){
     h='<p class="note">Online rankings are not set up yet.</p>';
   }else{
@@ -324,11 +347,13 @@ function board(tab){
     if(boardMsg)h+=`<p class="note">${esc(boardMsg)}</p>`;
     h='<h2>Online players</h2><p class="note" id="enote" role="status" hidden></p><div id="world"><p class="note">Loading…</p></div><h2>Your account</h2>'+h;
   }
-  el.innerHTML=`<div class="wrap"><h1 style="margin:0;font-size:2rem">Leaderboard</h1><div class="tabs">${[['local','This phone'],['online','Online']].map(([k,n])=>`<button data-board="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}</div><div class="panel">${h}</div></div>`;
+  el.innerHTML=`<div class="wrap"><h1 style="margin:0;font-size:2rem">Leaderboard</h1><div class="tabs">${[['local','This phone'],['online','Online'],['live','Live']].map(([k,n])=>`<button data-board="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}</div><div class="panel">${h}</div></div>`;
   show('board');
-  if(slide)el.querySelector('.panel').animate([{transform:`translateX(${tab==='online'?100:-100}%)`},{transform:'none'}],{duration:360,easing:'cubic-bezier(.2,.8,.2,1)'});
+  if(slide)el.querySelector('.panel').animate([{transform:`translateX(${tab==='local'?-100:100}%)`},{transform:'none'}],{duration:360,easing:'cubic-bezier(.2,.8,.2,1)'});
   el.querySelectorAll('[data-board]').forEach(b=>b.onclick=()=>board(b.dataset.board));
   if(S.session&&$('#world')&&!prof(S.me)&&S.profiles.some(p=>p.elos))eloNote('To show your ratings here, choose your profile under "Which player is you?" below.');
+  if($('#resume2'))$('#resume2').onclick=resume;
+  if($('#live'))api('/api/live').then(list=>{if(seq===boardSeq)$('#live').innerHTML=list.map(m=>matchCard(m.names,m.tc,'Playing')).join('')||'<p class="note">Nobody is playing right now.</p>'}).catch(()=>{if(seq===boardSeq)$('#live').innerHTML='<p class="note">Couldn\'t load live games. Open this tab again to retry.</p>'});
   if($('#in'))$('#in').onclick=()=>native().postMessage(SERVER+'/api/login');
   if($('#out'))$('#out').onclick=()=>{S.session=null;save();board('online')};
   if($('#me'))$('#me').onchange=e=>{S.me=e.target.value;save();board('online')};
@@ -337,7 +362,7 @@ function board(tab){
     .then(rows=>{if(seq===boardSeq){$('#world').innerHTML=rank(rows.map(r=>({...r,gh:r.id,you:r.id===S.session?.id})));$('#world').closest('.screen').classList.add('anim')}})
     .catch(()=>{if(seq===boardSeq)$('#world').innerHTML='<p class="note">Couldn\'t load rankings. Check your connection and open this tab again.</p>'});
 }
-document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{const id=b.dataset.nav;if(id==='home')home();else if(id==='board')board(boardTab);else settings(lastTab||'players')});
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{const id=b.dataset.nav;if(id==='home')home();else if(id==='board')board(boardTab);else if(id==='search')search();else settings(lastTab||'players')});
 
 /* ---------- Elo from Lichess and Chess.com ---------- */
 let eloMsg='';
@@ -453,6 +478,86 @@ function editor(id){
   };
 }
 
+/* ---------- live games ---------- */
+const liveHere=()=>Boolean(G&&G.turn!==null&&!G.over);
+const matchCard=(names,tc,status)=>`<div class="match"><i></i><div><b>${esc(names[0])} vs ${esc(names[1])}</b><small>${status} · ${esc(tc)}</small></div></div>`;
+let onAir=false;
+function beat(){
+  if(!S.session||!SERVER)return;
+  const mine=G?G.seat.indexOf(S.me):-1,playing=liveHere()&&mine>=0;
+  if(!playing&&!onAir)return;
+  onAir=playing;
+  api('/api/live',{method:'POST',body:JSON.stringify({playing,white:mine===0,to:playing&&G.seat[1-mine]?.startsWith('gh:')?G.seat[1-mine].slice(3):'',tc:G?.tc})},S.session.access).catch(()=>{});
+}
+setInterval(beat,30000);
+function resume(){
+  S.seat=[...G.seat];S.rival=G.rival;save();
+  show('clock');paint();
+}
+
+/* ---------- search and challenges ---------- */
+let found=[],inbox=[],searchSeq=0,typing=0;
+function sendChallenge(r,tc){
+  const mine=S.seat.indexOf(S.me),other=S.seat[1-mine];
+  if(!S.session||mine<0||!other?.startsWith('gh:'))return;
+  S.offers=[...(S.offers||[]),{user:S.session.id,id:uuid(),to:other.slice(3),outcome:r===2?'d':r===mine?'w':'l',tc}];
+  save();sendOffers();
+}
+let offering=false;
+async function sendOffers(){
+  if(offering||!S.session||!SERVER)return;
+  offering=true;
+  try{
+    for(const o of (S.offers||[]).filter(x=>x.user===S.session.id)){
+      try{await api('/api/challenge',{method:'POST',body:JSON.stringify(o)},S.session.access)}
+      catch(e){if(e.status!==400)break}
+      S.offers=S.offers.filter(x=>x!==o);save();
+    }
+  }finally{offering=false}
+}
+async function checkInbox(){
+  if(!S.session||!SERVER){inbox=[]}
+  else{try{await sendOffers();inbox=await api('/api/challenge',{},S.session.access)}catch(e){return}}
+  $('[data-nav=search]').classList.toggle('dot',inbox.length>0);
+  if(!$('#search').hidden)paintInbox();
+}
+function paintInbox(){
+  const el=$('#inbox');if(!el)return;
+  el.innerHTML=inbox.length?'<h2>Waiting for you to confirm</h2>'+inbox.map(g=>`<div class="banner"><div><b>${esc(g.name)}</b><small>says ${g.outcome==='d'?'it was a draw':g.outcome==='w'?'they beat you':'you beat them'} · ${esc(g.tc)} · ${new Date(g.at).toLocaleDateString()}</small></div><button class="go" data-yes="${esc(g.id)}">Confirm</button><button class="del" data-no="${esc(g.id)}">No</button></div>`).join(''):'';
+  const answer=(id,a)=>api('/api/challenge',{method:'POST',body:JSON.stringify({id,answer:a})},S.session.access).then(checkInbox).then(()=>runSearch()).catch(()=>{});
+  el.querySelectorAll('[data-yes]').forEach(b=>b.onclick=()=>{b.disabled=true;answer(b.dataset.yes,'accept')});
+  el.querySelectorAll('[data-no]').forEach(b=>b.onclick=()=>{b.disabled=true;answer(b.dataset.no,'decline')});
+}
+function search(){
+  const el=$('#search');
+  const ready=S.session&&prof(S.me);
+  el.innerHTML=`<div class="wrap"><h1 style="margin:0 0 14px;font-size:2rem">Search</h1>
+    ${!SERVER?'<p class="note">Online play is not set up yet.</p>':`<input class="field" id="q" type="search" placeholder="Find a player by GitHub name" autocapitalize="off" autocorrect="off" style="width:100%">
+    ${ready?'':`<p class="note">To challenge someone, ${S.session?'choose which player is you':'sign in with GitHub'} under Leaderboard → Online.</p>`}
+    <div id="inbox"></div><h2>Players</h2><div id="found"><p class="note">Loading…</p></div>`}</div>`;
+  show('search');stagger(el);
+  if(!SERVER)return;
+  $('#q').oninput=()=>{clearTimeout(typing);typing=setTimeout(runSearch,300)};
+  paintInbox();checkInbox().then(runSearch);
+}
+function runSearch(){
+  const q=$('#q'),out=$('#found');if(!q||!out)return;
+  const seq=++searchSeq;
+  api('/api/leaderboard?q='+encodeURIComponent(q.value.trim())).then(rows=>{
+    if(seq!==searchSeq)return;
+    found=rows.filter(r=>r.id!==S.session?.id);
+    out.innerHTML=found.map((r,i)=>`<div class="player" style="--n:${Math.min(i,10)}">${face({gh:r.id,name:r.name})}<div><b>${esc(r.name)}</b><small>${+r.w}W · ${+r.d}D · ${+r.l}L${r.elo?.lichess?.rating?` · Lichess ${+r.elo.lichess.rating}`:''}${r.elo?.chesscom?.rating?` · Chess.com ${+r.elo.chesscom.rating}`:''}</small></div>
+      ${S.session&&prof(S.me)?`<span class="sides"><button data-side="0" data-i="${i}">Play as White</button><button data-side="1" data-i="${i}">Play as Black</button></span>`:''}</div>`).join('')||'<p class="note">No players found. They need to sign in with GitHub in the app first.</p>';
+    out.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>challenge(found[b.dataset.i],+b.dataset.side));
+  }).catch(()=>{if(seq===searchSeq)out.innerHTML='<p class="note">Couldn\'t search. Check your connection and try again.</p>'});
+}
+function challenge(r,side){
+  const elos={};
+  for(const [site,e] of Object.entries(r.elo||{}))elos[site]={...e,site,at:Date.now()};
+  S.rival={gh:r.id,name:r.name,elos};
+  S.seat[side]='gh:'+r.id;S.seat[1-side]=S.me;save();home();
+}
+
 /* ---------- settings ---------- */
 let draft={name:'',pic:0,photo:'',id:null},lastTab='',eloFor='';
 const TABS=[['players','Players'],['scores','Scores'],['elo','Elo'],['welcome','Welcome'],['options','Options']];
@@ -462,7 +567,7 @@ function settings(tab){
   <div class="tabs">${TABS.map(([k,n])=>`<button data-tab="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}</div><div id="stage"><div class="panel">`;
   if(!saveOK)h+=`<p class="note">This browser is blocking storage, so changes last only until you close the page.</p>`;
   if(tab==='players'){
-    h+=`<h2>Who's playing</h2>${[0,1].map(i=>`<div class="row" style="margin-bottom:8px"><span style="width:54px">${['White','Black'][i]}</span><select class="field" data-seat="${i}" style="flex:1"><option value="">Guest</option>${S.profiles.map(p=>`<option value="${p.id}" ${S.seat[i]===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>`).join('')}
+    h+=`<h2>Who's playing</h2>${[0,1].map(i=>`<div class="row" style="margin-bottom:8px"><span style="width:54px">${['White','Black'][i]}</span><select class="field" data-seat="${i}" style="flex:1"><option value="">Guest</option>${S.rival&&S.seat[i]==='gh:'+S.rival.gh?`<option value="${S.seat[i]}" selected>${esc(S.rival.name)} (online)</option>`:''}${S.profiles.map(p=>`<option value="${p.id}" ${S.seat[i]===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>`).join('')}
     <button class="go newp" id="newp">＋ New player</button>
     <h2>Profiles</h2>${S.profiles.map(p=>`<div class="item">${avatar(p)}<div>${esc(p.name)}${Object.values(p.elos||{}).filter(e=>e.rating).map(e=>`<br><small>${+e.rating} ${SITES[e.site]}</small>`).join('')}</div><button data-edit="${p.id}" style="padding:8px">Edit</button><button class="del" data-delp="${p.id}">Delete</button></div>`).join('')||'<p class="note">No profiles yet. Add one to track scores.</p>'}`;
   }else if(tab==='scores'){
@@ -556,7 +661,7 @@ function fmt(ms){
 }
 function newGame(tc){
   const [m,i]=tc.split('+').map(Number);
-  G={tc,inc:i*1000,t:[m*60000,m*60000],moves:[0,0],turn:null,last:0,paused:false,over:false};
+  G={tc,inc:i*1000,t:[m*60000,m*60000],moves:[0,0],turn:null,last:0,paused:false,over:false,seat:[...S.seat],rival:S.rival};
   clearInterval(timer);timer=setInterval(tick,50);closeModal();paint();
 }
 function paint(){
@@ -572,13 +677,13 @@ function paint(){
 function tick(){
   if(!G||G.turn===null||G.paused||G.over)return;
   const n=performance.now(),i=G.turn;G.t[i]-=n-G.last;G.last=n;
-  if(G.t[i]<=0){G.t[i]=0;G.over=true;paint();beep(180,.7);result(1-i,`${nameOf(i)} ran out of time`);return}
+  if(G.t[i]<=0){G.t[i]=0;G.over=true;beat();paint();beep(180,.7);result(1-i,`${nameOf(i)} ran out of time`);return}
   $('#h'+i+' .time').textContent=fmt(G.t[i]);
   $('#h'+i).classList.toggle('low',G.t[i]<20000);
 }
 function press(i){
   if(busy||!G||G.over||G.paused||performance.now()-lastPress<250)return;
-  if(G.turn===null){if(i!==0)return;G.turn=0;G.last=performance.now()}
+  if(G.turn===null){if(i!==0)return;G.turn=0;G.last=performance.now();setTimeout(beat)}
   else{if(G.turn!==i)return;tick();if(G.over)return;G.t[i]+=G.inc;G.moves[i]++;G.turn=1-i}
   lastPress=performance.now();
   beep(i?520:660,.06);navigator.vibrate?.(25);paint();wake();
@@ -607,7 +712,7 @@ function closeModal(){
   m.classList.add('closing');clearTimeout(closing);closing=setTimeout(()=>{m.hidden=true;m.classList.remove('closing')},180);
 }
 function result(winner,why){
-  const rec=r=>{queueOnline(r,G.tc);S.games.unshift({at:Date.now(),tc:G.tc,r,ids:[...S.seat],n:[nameOf(0),nameOf(1)],moves:Math.max(...G.moves)});save();newGame(G.tc)};
+  const rec=r=>{G.over=true;beat();if(S.seat.some(x=>x?.startsWith('gh:')))sendChallenge(r,G.tc);else queueOnline(r,G.tc);S.games.unshift({at:Date.now(),tc:G.tc,r,ids:[...S.seat],n:[nameOf(0),nameOf(1)],moves:Math.max(...G.moves)});save();newGame(G.tc)};
   const pre=winner===null?'':`${nameOf(winner)} wins`;
   const acts=winner===null?[[`${nameOf(0)} won`,()=>rec(0)],[`${nameOf(1)} won`,()=>rec(1)],['Draw',()=>rec(2)]]
     :[['Save to scoresheet',()=>rec(winner),'go'],['It was a draw',()=>rec(2)]];
@@ -621,10 +726,11 @@ $('#bEnd').onclick=()=>{if(G.over&&G.t.every(x=>x>0))return;setPause(true);
   const flagged=G.t.findIndex(x=>x<=0);
   flagged<0?result(null,'Checkmate, resignation or agreement'):result(1-flagged,'Time ran out')};
 $('#bMenu').onclick=()=>{
-  const leave=()=>{clearInterval(timer);G=null;closeModal();lock?.release();home()};
+  const leave=()=>{clearInterval(timer);if(G){G.over=true;beat()}G=null;closeModal();lock?.release();home()};
+  const hold=()=>{closeModal();lock?.release();home()};
   if(G.turn===null||G.over)return leave();
   setPause(true);
-  modal('<h3>Game paused</h3>',[['Resume',()=>{closeModal();setPause(false)},'go'],['Restart this game',()=>newGame(G.tc)],['Quit to main menu',leave]]);
+  modal('<h3>Game paused</h3>',[['Resume',()=>{closeModal();setPause(false)},'go'],['Main menu, keep game',hold],['Restart this game',()=>newGame(G.tc)],['Quit to main menu',leave]]);
 };
 
 /* ---------- versus transition ---------- */
@@ -650,5 +756,7 @@ function launch(tc,from){
   },1900);
 }
 home();
+checkInbox();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkInbox();beat()}});
 </script>
 </body></html>
