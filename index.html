@@ -112,7 +112,7 @@ button{position:relative;overflow:hidden}
 .field{transition:border-color .2s,transform .2s var(--spring)}
 .field:focus{border-color:var(--acc);transform:scale(1.01)}
 h1 .w{max-width:100%;overflow-wrap:anywhere}
-#fx{position:fixed;inset:0;z-index:30;background:var(--cont);color:var(--oncont);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;overflow:hidden}
+#fx{position:absolute;inset:0;z-index:30;background:var(--cont);color:var(--oncont);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;overflow:hidden}
 .card{width:100%;max-width:340px;display:flex;align-items:center;gap:16px;background:var(--bg);color:var(--fg);border-radius:36px;padding:20px 22px;font-size:1.5rem;font-weight:800;min-width:0}
 .card .av{width:72px;height:72px;font-size:40px}
 .card div{min-width:0;overflow-wrap:anywhere}
@@ -306,7 +306,7 @@ function show(id){
   const el=$('#'+id),changed=el.hidden,dir=Math.sign(ORDER.indexOf(id)-ORDER.indexOf(at))||1;
   for(const s of ['home','board','search','settings','clock'])$('#'+s).hidden=s!==id;
   $('#nav').hidden=id==='clock';
-  if(id!=='clock'&&$('meta[name=theme-color]'))theme();
+  if(id!=='clock'){document.body.style.background='';if($('meta[name=theme-color]'))theme()}
   if(id!=='clock'){
     at=id;$('#ind').style.transform=`translateX(${ORDER.indexOf(id)*100}%)`;
     document.querySelectorAll('[data-nav]').forEach(b=>b.setAttribute('aria-current',b.dataset.nav===id?'page':'false'));
@@ -834,6 +834,7 @@ function tint(){
   if(!on)return theme();
   const c=getComputedStyle($('#h1')).backgroundColor,m=$('meta[name=theme-color]');
   $('#clock').style.setProperty('--topc',c);if(m)m.content=c;
+  document.body.style.background=c;
 }
 function tick(){
   if(!G||G.turn===null||G.paused||G.over)return;
