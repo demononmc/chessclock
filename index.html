@@ -343,7 +343,7 @@ function board(tab){
     if(S.session)h=`<div class="item"><div>Signed in as <b>${esc(S.session.name)}</b></div><button class="del" id="out">Sign out</button></div>
       <h2>Which player is you?</h2><select class="field" id="me" style="width:100%"><option value="">Choose a profile</option>${S.profiles.map(p=>`<option value="${p.id}" ${S.me===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
       <p class="note">Games you save with this profile count online.</p>`;
-    else h=native()?'<button class="go" id="in" style="width:100%">Sign in with GitHub</button>':'<p class="note">Install the latest iPhone app to sign in.</p>';
+    else h=native()||location.origin===SERVER?'<button class="go" id="in" style="width:100%">Sign in with GitHub</button>':'<p class="note">Sign in from the iPhone app or the website.</p>';
     if(boardMsg)h+=`<p class="note">${esc(boardMsg)}</p>`;
     h='<h2>Online players</h2><p class="note" id="enote" role="status" hidden></p><div id="world"><p class="note">Loading…</p></div><h2>Your account</h2>'+h;
   }
@@ -354,7 +354,7 @@ function board(tab){
   if(S.session&&$('#world')&&!prof(S.me)&&S.profiles.some(p=>p.elos))eloNote('To show your ratings here, choose your profile under "Which player is you?" below.');
   if($('#resume2'))$('#resume2').onclick=resume;
   if($('#live'))api('/api/live').then(list=>{if(seq===boardSeq)$('#live').innerHTML=list.map(m=>matchCard(m.names,m.tc,'Playing')).join('')||'<p class="note">Nobody is playing right now.</p>'}).catch(()=>{if(seq===boardSeq)$('#live').innerHTML='<p class="note">Couldn\'t load live games. Open this tab again to retry.</p>'});
-  if($('#in'))$('#in').onclick=()=>native().postMessage(SERVER+'/api/login');
+  if($('#in'))$('#in').onclick=()=>{if(native())return native().postMessage(SERVER+'/api/login');S.webLogin=true;save();location.assign(SERVER+'/api/login?web=1')};
   if($('#out'))$('#out').onclick=()=>{S.session=null;save();board('online')};
   if($('#me'))$('#me').onchange=e=>{S.me=e.target.value;save();board('online')};
   refreshElo().then(changed=>{if(changed&&seq===boardSeq&&!el.hidden)board(tab)});
@@ -756,6 +756,12 @@ function launch(tc,from){
   },1900);
 }
 home();
+/* back from GitHub on the website: only accept it if this browser asked to sign in */
+if(S.webLogin&&!native()&&location.hash.length>1){
+  const back=location.href;S.webLogin=false;save();
+  history.replaceState(null,'',location.pathname);
+  boardTab='online';window.onLogin(back);board('online');
+}
 checkInbox();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkInbox();beat()}});
 </script>

@@ -9,7 +9,10 @@ module.exports = (req, res) => {
     redirect_uri: `https://${req.headers.host}/api/callback`,
     state,
   });
-  res.setHeader('Set-Cookie', `state=${state}; Path=/api; Max-Age=600; HttpOnly; Secure; SameSite=Lax`);
+  // web=1 means sign-in started in a browser, so return to the website, not the app.
+  const web = new URL(req.url || '/', 'https://x').searchParams.get('web') === '1' ? 1 : 0;
+  const flags = 'Path=/api; Max-Age=600; HttpOnly; Secure; SameSite=Lax';
+  res.setHeader('Set-Cookie', [`state=${state}; ${flags}`, `web=${web}; ${flags}`]);
   res.writeHead(302, { Location: 'https://github.com/login/oauth/authorize?' + query });
   res.end();
 };

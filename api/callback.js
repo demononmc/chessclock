@@ -1,8 +1,9 @@
 const { ready, makeToken } = require('./_lib');
 
 module.exports = async (req, res) => {
+  const web = /(?:^|;\s*)web=1(?:;|$)/.test(req.headers.cookie || '');
   const back = fragment => {
-    res.writeHead(302, { Location: 'chessclock://login#' + fragment });
+    res.writeHead(302, { Location: (web ? '/#' : 'chessclock://login#') + fragment });
     res.end();
   };
   try {
