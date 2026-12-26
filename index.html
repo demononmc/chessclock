@@ -1,5 +1,8 @@
 <!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#141218"><link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Chess Clock">
 <style>:root{padding:0;color-scheme:light dark}html{min-height:100vh}body .screen{padding-top:calc(env(safe-area-inset-top) + 16px)}body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--bg);z-index:4}*{box-sizing:border-box}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>Hi chess player clock</title>
 <meta name="claude:search" content="A phone-friendly chess clock with blitz, bullet, rapid and classical presets including increments. Players make profiles with pictures and keep a scoresheet with standings. The side that is running grows large and the waiting side shrinks.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -240,6 +243,18 @@ html{background:var(--bg)}
 .mini{width:34px;height:60px;display:flex;flex-direction:column;gap:3px}
 .mini i{flex:1;border-radius:7px;background:var(--high);display:grid;place-items:center;font-style:normal;font-size:.6rem}
 .mini i+i{background:var(--acc);color:var(--onacc)}
+.keys{display:none}
+@media (min-width:900px){
+  .wrap{max-width:760px}
+  #home .grid{grid-template-columns:repeat(6,1fr)}
+}
+@media (min-width:700px) and (orientation:landscape) and (pointer:fine){
+  #clock{flex-direction:row}
+  #clock .flip .face{transform:none}
+  #clock .bar{flex-direction:column;padding:0 8px}
+  .keys{display:block;position:fixed;left:0;right:0;bottom:14px;text-align:center;font-size:.8rem;color:var(--mute);pointer-events:none;z-index:2}
+  #clock{padding-bottom:44px}
+}
 </style>
 
 <main id="home" class="screen"></main>
@@ -251,6 +266,7 @@ html{background:var(--bg)}
   <button class="half" id="h1"></button>
   <div class="bar"><button id="bMenu">Menu</button><button id="bPause">Pause</button><button id="bEnd">End game</button></div>
   <button class="half" id="h0"></button>
+  <p class="keys">Space: switch turns · P: pause · Esc: menu</p>
 </section>
 <div id="sheet" hidden></div>
 <div id="modal" class="modal" hidden><div class="box" id="box"></div></div>
@@ -321,6 +337,7 @@ function stagger(el){el.classList.add('anim');el.querySelectorAll('.wrap>*:not(.
 const SERVER='https://chessclock-ten.vercel.app';
 let boardTab='local',boardMsg='',boardSeq=0,syncing=false;
 const native=()=>window.webkit?.messageHandlers?.login;
+const onSite=()=>location.origin===SERVER;
 async function api(path,opt={},tok){
   const r=await fetch(SERVER+path,{...opt,headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})}});
   if(!r.ok){const e=new Error((await r.json().catch(()=>({}))).error||'error '+r.status);e.status=r.status;throw e}
@@ -447,10 +464,11 @@ async function pushElo(){
 }
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 async function lichessSignIn(id){
-  const verifier=b64(crypto.getRandomValues(new Uint8Array(48))),state=b64(crypto.getRandomValues(new Uint8Array(12)));
+  const verifier=b64(crypto.getRandomValues(new Uint8Array(48))),state=(native()?'':'web.')+b64(crypto.getRandomValues(new Uint8Array(12)));
   S.pkce={id,verifier,state};save();
   const challenge=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
-  native().postMessage('https://lichess.org/oauth?'+new URLSearchParams({response_type:'code',client_id:'hi-chess-clock',redirect_uri:SERVER+'/api/lichess',code_challenge_method:'S256',code_challenge:challenge,state}));
+  const url='https://lichess.org/oauth?'+new URLSearchParams({response_type:'code',client_id:'hi-chess-clock',redirect_uri:SERVER+'/api/lichess',code_challenge_method:'S256',code_challenge:challenge,state});
+  if(native())native().postMessage(url);else location.assign(url);
 }
 async function lichessBack(query){
   const k=S.pkce;S.pkce=null;save();
@@ -628,7 +646,7 @@ function settings(tab){
         const e=p.elos?.[site];
         h+=`<h2>${SITES[site]}</h2>`;
         if(e)h+=`<div class="elocard"><small>${esc(e.user)}</small><strong>${+e.rating||'–'}</strong><small>${e.rating?esc(e.kind)+' rating':'No rated games yet'}</small><button class="pill" data-unlink="${site}">Unlink</button></div>${site==='chesscom'?verifyBox(e):''}`;
-        else if(site==='lichess')h+=native()?'<button class="go" id="li" style="width:100%">Sign in with Lichess</button>':'<p class="note">Sign-in works in the iPhone app.</p>';
+        else if(site==='lichess')h+=native()||onSite()?'<button class="go" id="li" style="width:100%">Sign in with Lichess</button>':'<p class="note">Sign in from the iPhone app or the website.</p>';
         else h+=`<form class="row" id="cc"><input class="field" id="ccname" maxlength="30" placeholder="Chess.com username" autocapitalize="off" autocorrect="off" autocomplete="off" style="flex:1"><button class="go">Add</button></form>
           <button class="go" id="ccverify" style="width:100%;margin-top:10px">Verify it's my account</button>
           <p class="note">Add only reads the rating. Verify also proves the account is yours.</p>`;
@@ -645,7 +663,10 @@ function settings(tab){
     <h2>Other</h2>`;
     h+=`<label class="item"><div>Flip the top clock<br><small>For players sitting face to face</small></div><input type="checkbox" id="oflip" ${S.flip?'checked':''}></label>
     <label class="item"><div>Press sound</div><input type="checkbox" id="osound" ${S.sound?'checked':''}></label>
-    <p class="note">Profiles and scores are saved only on this device.</p>`;
+    <p class="note">Profiles and scores are saved on this device.</p>`;
+    h+='<h2>Move between devices</h2>'+(S.session?'<button class="go" id="push" style="width:100%">Save to my account</button><button class="go" id="pull" style="width:100%;margin-top:10px">Get from my account</button>':'')
+      +`<p class="note" role="status" id="syncmsg">${esc(syncMsg||(S.session?'Save on one device, then sign in with the same GitHub account on the other and get it there.':'Sign in with GitHub under Leaderboard → Online to copy your profiles and scores to another device.'))}</p>`;
+    if(!native())h+='<h2>Install</h2>'+installBox();
   }
   const ix=t=>TABS.findIndex(x=>x[0]===t);
   const old=!el.hidden&&tab!==lastTab&&!calm()?el.querySelector('.panel'):null,dir=Math.sign(ix(tab)-ix(lastTab));
@@ -680,6 +701,9 @@ function settings(tab){
   all('[data-piece]',b=>b.onclick=()=>{S.piece=b.dataset.piece;save();settings(tab)});
   all('[data-skinpick]',b=>b.onclick=()=>{S.skin=b.dataset.skinpick;theme();save();settings(tab)});
   all('[data-layoutpick]',b=>b.onclick=()=>{S.layout=b.dataset.layoutpick;save();settings(tab)});
+  if($('#push'))$('#push').onclick=()=>moveData(true);
+  if($('#pull'))$('#pull').onclick=()=>moveData(false);
+  if($('#install'))$('#install').onclick=async()=>{const e=installer;installer=null;await e.prompt();settings(tab)};
   if($('#oflip'))$('#oflip').onchange=e=>{S.flip=e.target.checked;save()};
   if($('#osound'))$('#osound').onchange=e=>{S.sound=e.target.checked;save()};
   if(old){
@@ -690,6 +714,66 @@ function settings(tab){
     old.animate([{transform:'none'},{transform:`translateX(${-dir*105}%)`}],{...o,fill:'forwards'}).onfinish=()=>old.remove();
   }
 }
+
+/* ---------- move data between devices ---------- */
+let syncMsg='';
+const backup=()=>({profiles:S.profiles.map(p=>({...p,elos:Object.fromEntries(Object.entries(p.elos||{}).map(([k,{token,code,...e}])=>[k,e]))})),
+  games:S.games,greet:S.greet,piece:S.piece,skin:S.skin,layout:S.layout,flip:S.flip,sound:S.sound,me:S.me});
+/* Adds what's missing and never removes anything that is already here. */
+function restore(d){
+  const id=x=>typeof x==='string'&&/^[\w:-]{0,40}$/.test(x);
+  for(const p of d.profiles||[]){
+    if(!id(p.id)||!p.id||typeof p.name!=='string')continue;
+    const old=S.profiles.find(x=>x.id===p.id),elos={};
+    for(const site of ['lichess','chesscom']){
+      const e=p.elos?.[site],mine=old?.elos?.[site];
+      if(e&&typeof e.user==='string')elos[site]={...e,site,rating:+e.rating||0,token:mine?.user===e.user?mine.token:undefined};
+      else if(mine)elos[site]=mine;
+    }
+    const clean={id:p.id,name:p.name.slice(0,20),pic:Number.isInteger(p.pic)&&p.pic<PICS.length?p.pic:-1,photo:/^data:image\/[a-z]+;base64,[\w+\/=]+$/.test(p.photo)?p.photo:'',elos};
+    if(old)Object.assign(old,clean);else S.profiles.push(clean);
+  }
+  const have=new Set(S.games.map(g=>g.at));
+  for(const g of d.games||[]){
+    if(!have.has(g.at)&&Number.isFinite(g.at)&&/^\d+\+\d+$/.test(g.tc)&&[0,1,2].includes(g.r)&&g.ids?.every(id)&&g.n?.length===2)
+      S.games.push({at:g.at,tc:g.tc,r:g.r,ids:g.ids,n:g.n.map(String),moves:+g.moves||0});
+  }
+  S.games.sort((a,b)=>b.at-a.at);
+  if(typeof d.greet==='string')S.greet=d.greet.slice(0,40);
+  if(PIECES.includes(d.piece))S.piece=d.piece;
+  if(SKINS.some(x=>x[0]===d.skin))S.skin=d.skin;
+  if(LAYOUTS.some(x=>x[0]===d.layout))S.layout=d.layout;
+  if(typeof d.flip==='boolean')S.flip=d.flip;
+  if(typeof d.sound==='boolean')S.sound=d.sound;
+  if(S.profiles.some(p=>p.id===d.me))S.me=d.me;
+  theme();save();
+}
+async function moveData(up){
+  const say=t=>{syncMsg=t;const n=$('#syncmsg');if(n)n.textContent=t};
+  say(up?'Saving…':'Getting…');
+  try{
+    if(up){
+      await api('/api/sync',{method:'POST',body:JSON.stringify({data:backup()})},S.session.access);
+      say(`Saved ${S.profiles.length} profiles and ${S.games.length} games to your account.`);
+    }else{
+      const {data}=await api('/api/sync',{},S.session.access);
+      if(!data)return say('Nothing is saved yet. Tap Save on your other device first.');
+      restore(data);say(`Done. This device now has ${S.profiles.length} profiles and ${S.games.length} games.`);
+      if(lastTab==='options'&&!$('#settings').hidden)settings('options');
+    }
+  }catch(e){say(e.status===401?'Please sign in again under Leaderboard → Online.':`That didn't work (${e.message}). Try again.`)}
+}
+
+/* ---------- install and offline (website only) ---------- */
+let installer=null;
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+function installBox(){
+  if(installed())return'<p class="note">✓ Installed. It also opens without internet.</p>';
+  if(installer)return'<button class="go" id="install" style="width:100%">Install app</button>';
+  return/iPhone|iPad|iPod/.test(navigator.userAgent)?'<p class="note">In Safari, tap Share, then Add to Home Screen.</p>':'<p class="note">Use Install or Add to Home screen in your browser\'s menu.</p>';
+}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e});
+if(onSite())navigator.serviceWorker?.register('/sw.js').catch(()=>{});
 
 /* swipe between settings tabs */
 let touch=null;
@@ -705,7 +789,8 @@ $('#settings').addEventListener('touchend',e=>{
 /* ---------- clock themes ---------- */
 const SKINS=[['','Purple','#6750a4','#e8def8'],['ocean','Ocean','#4fd1f0','#0f2a36'],['forest','Forest','#8fd694','#1a2b1d'],['sunset','Sunset','#ff9e6b','#361c25'],['wood','Wood','#b58863','#f0d9b5'],['black','Black','#ffffff','#111111'],['paper','Paper','#1c1b1a','#ffffff']];
 const LAYOUTS=[['grow','Grow',1,2.4,'0:00'],['even','Even',1,1,'0:00'],['focus','Focus',1,6,'0:00'],['minimal','Big time',1,1,'0']];
-function theme(){const r=document.documentElement;if(S.skin)r.dataset.skin=S.skin;else delete r.dataset.skin}
+function theme(){const r=document.documentElement;if(S.skin)r.dataset.skin=S.skin;else delete r.dataset.skin;
+  const m=$('meta[name=theme-color]');if(m)m.content=getComputedStyle(r).getPropertyValue('--bg').trim()}
 theme();
 
 /* ---------- clock ---------- */
@@ -719,7 +804,7 @@ function fmt(ms){
 function newGame(tc){
   const [m,i]=tc.split('+').map(Number);
   G={tc,inc:i*1000,t:[m*60000,m*60000],moves:[0,0],turn:null,last:0,paused:false,over:false,seat:[...S.seat],rival:S.rival};
-  clearInterval(timer);timer=setInterval(tick,50);closeModal();paint();
+  clearInterval(timer);timer=setInterval(tick,50);closeModal();paint();wake();
 }
 function paint(){
   $('#clock').dataset.layout=S.layout;
@@ -757,7 +842,16 @@ for(const i of [0,1]){
   $('#h'+i).addEventListener('click',e=>{if(e.detail===0)press(i)});
 }
 function setPause(p){if(G.turn===null||G.over)return;tick();G.paused=p;G.last=performance.now();paint()}
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&G&&!$('#clock').hidden)setPause(true)});
+document.addEventListener('visibilitychange',()=>{if(!G||$('#clock').hidden)return;if(document.hidden)setPause(true);else wake()});
+/* keyboard: Space passes the turn, P pauses, Esc opens the menu */
+document.addEventListener('keydown',e=>{
+  if($('#clock').hidden||!G||e.ctrlKey||e.metaKey||e.altKey)return;
+  const open=!$('#modal').hidden&&!$('#modal').classList.contains('closing');
+  if(e.key==='Escape'){e.preventDefault();if(open)closeModal();else $('#bMenu').onclick()}
+  else if(open)return;
+  else if(e.code==='Space'){e.preventDefault();if(!e.repeat)press(G.turn??0)}
+  else if(e.key.toLowerCase()==='p'){e.preventDefault();if(!e.repeat)$('#bPause').onclick()}
+});
 
 function modal(html,acts){
   $('#box').innerHTML=html+acts.map((a,i)=>`<button data-a="${i}" class="${a[2]||''}">${esc(a[0])}</button>`).join('');
@@ -814,6 +908,12 @@ function launch(tc,from){
   },1900);
 }
 home();
+/* back from Lichess on the website: lichessBack only accepts the state this browser made */
+if(!native()&&location.hash.startsWith('#lichess&')){
+  const q=new URLSearchParams(location.hash.slice(9));
+  history.replaceState(null,'',location.pathname);
+  if(S.pkce&&q.get('state')===S.pkce.state){eloFor=S.pkce.id;settings('elo');lichessBack(q)}
+}
 /* back from GitHub on the website: only accept it if this browser asked to sign in */
 if(S.webLogin&&!native()&&location.hash.length>1){
   const back=location.href;S.webLogin=false;save();
