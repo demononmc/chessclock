@@ -9,6 +9,7 @@ async function get(url, headers = {}) {
 }
 
 const KINDS = ['rapid', 'blitz', 'bullet', 'classical', 'daily'];
+// Lichess calls daily chess "correspondence".
 
 // Once the server has seen the code, it remembers, so the player can remove it.
 const proofKey = (userId, account) => `ccv:${userId}:${account}`;
@@ -37,7 +38,7 @@ async function codeOnProfile(userId, account) {
   return { found, seen, code };
 }
 
-async function lookUp(site, { user: name, token }, userId, before) {
+async function lookUp(site, { user: name, token, mode }, userId, before) {
   const account = name.toLowerCase();
   let data, verified = Boolean(before?.verified && before.account === account);
   if (site === 'lichess') {
@@ -54,17 +55,18 @@ async function lookUp(site, { user: name, token }, userId, before) {
   } else {
     data = await get(`https://api.chess.com/pub/player/${account}/stats`);
   }
-  let rating = 0;
-  for (const kind of KINDS) {
-    const x = site === 'lichess' ? data.perfs?.[kind] : data['chess_' + kind];
+  // The player's chosen game mode, or else the first one they have a rating in.
+  let rating = 0, kind = '';
+  for (const k of [...KINDS.filter(k => k === mode), ...KINDS]) {
+    const x = site === 'lichess' ? data.perfs?.[k === 'daily' ? 'correspondence' : k] : data['chess_' + k];
     rating = Number(site === 'lichess' ? (x?.games ? x.rating : 0) : x?.last?.rating) || 0;
-    if (rating) break;
+    if (rating) { kind = k; break; }
   }
   // The other proof: their code on the Chess.com profile.
   if (!verified && site === 'chesscom') {
     verified = Boolean(await redis('GET', proofKey(userId, account))) || (await codeOnProfile(userId, account)).found;
   }
-  return { rating, verified, account };
+  return { rating, kind, verified, account };
 }
 
 module.exports = async (req, res) => {
@@ -112,7 +114,7 @@ module.exports = async (req, res) => {
         const account = a.user.toLowerCase(), sent = Math.round(Number(a.rating));
         const same = old[site]?.account === account ? old[site] : null;
         const proof = site === 'chesscom' && await redis('GET', proofKey(user.id, account));
-        if (sent > 0 && sent < 4000) next[site] = { rating: sent, verified: Boolean(same?.verified || proof), account };
+        if (sent > 0 && sent < 4000) next[site] = { rating: sent, kind: KINDS.includes(a.kind) ? a.kind : '', verified: Boolean(same?.verified || proof), account };
         else if (same) next[site] = same;
         else failed = `${site === 'lichess' ? 'Lichess' : 'Chess.com'} ${e.message}`;
       }

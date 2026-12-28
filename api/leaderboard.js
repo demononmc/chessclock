@@ -6,7 +6,7 @@ const publicElo = text => {
   let saved = JSON.parse(text);
   if (saved.site) saved = { [saved.site]: saved };
   const out = {};
-  for (const [site, x] of Object.entries(saved)) out[site] = { rating: x.rating, verified: x.verified };
+  for (const [site, x] of Object.entries(saved)) out[site] = { rating: x.rating, kind: x.kind, verified: x.verified };
   return out;
 };
 

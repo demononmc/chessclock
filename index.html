@@ -379,7 +379,7 @@ async function sync(){
   finally{syncing=false}
 }
 const face=r=>r.gh?`<span class="av gh">${esc((r.name||'?')[0].toUpperCase())}<img src="https://avatars.githubusercontent.com/u/${+r.gh}?s=96" alt="" onerror="this.remove()"></span>`:avatar(r.p,(r.name||'?')[0].toUpperCase());
-const cell=(e,site)=>`<b class="elo">${+e?.rating||'–'}${e?.rating&&e.verified===false?'<small>unverified</small>':''}</b>`;
+const cell=(e,site)=>`<b class="elo">${+e?.rating||'–'}${e?.rating&&e.kind?`<small>${esc(e.kind)}</small>`:''}${e?.rating&&e.verified===false?'<small>unverified</small>':''}</b>`;
 const rank=rows=>rows.length?`<div class="lb"><div class="lbhead"><span>Player</span><b>Pts</b><b>Lichess</b><b>Chess.com</b></div>${rows.map((r,i)=>`<div class="lbrow${r.you?' you':''}" style="--n:${Math.min(i,12)}"><span class="pos">${['🥇','🥈','🥉'][i]||i+1}</span>${face(r)}<div class="nm">${esc(r.name)}<small>${+r.w}W · ${+r.d}D · ${+r.l}L</small></div><b>${+r.points}</b>${cell(r.elo?.lichess,'lichess')}${cell(r.elo?.chesscom,'chesscom')}</div>`).join('')}</div>`:'<p class="note">No results yet.</p>';
 function localRows(){
   return S.profiles.map(p=>{
@@ -434,15 +434,23 @@ let eloMsg='';
 const SITES={lichess:'Lichess',chesscom:'Chess.com'};
 for(const p of S.profiles)if(p.elo){p.elos={[p.elo.site]:p.elo};delete p.elo}
 async function getJSON(url,opt){const r=await fetch(url,opt);if(!r.ok){const e=new Error('Request failed');e.status=r.status;throw e}return r.json()}
-async function readElo(site,user){
+const MODES=['rapid','blitz','bullet','classical','daily'];
+async function readElo(site,user,mode){
   const name=encodeURIComponent(user.toLowerCase());
   const data=site==='lichess'?await getJSON('https://lichess.org/api/user/'+name):await getJSON('https://api.chess.com/pub/player/'+name+'/stats');
-  for(const kind of ['rapid','blitz','bullet','classical','daily']){
-    const x=site==='lichess'?data.perfs?.[kind]:data['chess_'+kind];
+  const ratings={};
+  for(const kind of MODES){
+    /* Lichess calls daily chess "correspondence" */
+    const x=site==='lichess'?data.perfs?.[kind==='daily'?'correspondence':kind]:data['chess_'+kind];
     const rating=site==='lichess'?(x?.games?x.rating:0):x?.last?.rating;
-    if(rating)return{rating,kind};
+    if(rating)ratings[kind]=+rating;
   }
-  return{rating:0,kind:''};
+  return{ratings,...shown(ratings,mode)};
+}
+/* the chosen mode, or else the first one with a rating */
+function shown(ratings,mode){
+  const kind=ratings[mode]?mode:MODES.find(k=>ratings[k])||'';
+  return{kind,rating:ratings[kind]||0};
 }
 async function linkElo(id,site,user,token){
   try{
@@ -455,8 +463,8 @@ async function linkElo(id,site,user,token){
 async function refreshElo(){
   let changed=false;
   for(const e of S.profiles.flatMap(p=>Object.values(p.elos||{}))){
-    if(Date.now()-e.at<36e5)continue;
-    try{const found=await readElo(e.site,e.user);changed=changed||found.rating!==e.rating;Object.assign(e,found,{at:Date.now()});save()}catch(err){}
+    if(e.ratings&&Date.now()-e.at<36e5)continue;
+    try{const found=await readElo(e.site,e.user,e.mode);changed=changed||found.rating!==e.rating;Object.assign(e,found,{at:Date.now()});save()}catch(err){}
   }
   return changed;
 }
@@ -464,7 +472,7 @@ async function pushElo(){
   const p=prof(S.me);
   if(!S.session||!SERVER||!p)return;
   const accounts={};
-  for(const [site,e] of Object.entries(p.elos||{}))accounts[site]={user:e.user,token:e.token,rating:e.rating};
+  for(const [site,e] of Object.entries(p.elos||{}))accounts[site]={user:e.user,token:e.token,rating:e.rating,kind:e.kind,mode:e.mode};
   const out=await api('/api/elo',{method:'POST',body:JSON.stringify({accounts})},S.session.access);
   /* the server's answer wins over what this phone remembers */
   const cc=p.elos?.chesscom;
@@ -508,6 +516,10 @@ async function checkVerify(id){
     e.verified=true;e.verifiedBy=S.session.id;delete e.code;eloMsg='';save();
     if(S.me===id)await pushElo().catch(()=>{});
   }catch(err){eloMsg=`Couldn't check (${err.message}). Try again.`}
+}
+function modePicker(e,site){
+  const have=MODES.filter(k=>e.ratings?.[k]);
+  return have.length>1?`<div class="tabs" role="group" aria-label="Game mode shown">${have.map(k=>`<button type="button" data-mode="${k}" data-site="${site}" aria-selected="${e.kind===k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`:'';
 }
 function verifyBox(e){
   if(e.verified)return'<p class="note">✓ Verified as your account</p>';
@@ -653,7 +665,7 @@ function settings(tab){
       for(const site of ['lichess','chesscom']){
         const e=p.elos?.[site];
         h+=`<h2>${SITES[site]}</h2>`;
-        if(e)h+=`<div class="elocard"><small>${esc(e.user)}</small><strong>${+e.rating||'–'}</strong><small>${e.rating?esc(e.kind)+' rating':'No rated games yet'}</small><button class="pill" data-unlink="${site}">Unlink</button></div>${site==='chesscom'?verifyBox(e):''}`;
+        if(e)h+=`<div class="elocard"><small>${esc(e.user)}</small><strong>${+e.rating||'–'}</strong><small>${e.rating?esc(e.kind)+' rating':'No rated games yet'}</small><button class="pill" data-unlink="${site}">Unlink</button></div>${modePicker(e,site)}${site==='chesscom'?verifyBox(e):''}`;
         else if(site==='lichess')h+=native()||onSite()?'<button class="go" id="li" style="width:100%">Sign in with Lichess</button>':'<p class="note">Sign in from the iPhone app or the website.</p>';
         else h+=`<form class="row" id="cc"><input class="field" id="ccname" maxlength="30" placeholder="Chess.com username" autocapitalize="off" autocorrect="off" autocomplete="off" style="flex:1"><button class="go">Add</button></form>
           <button class="go" id="ccverify" style="width:100%;margin-top:10px">Verify it's my account</button>
@@ -690,6 +702,7 @@ function settings(tab){
   if($('#newp'))$('#newp').onclick=()=>editor(null);
   if($('#efor'))$('#efor').onchange=e=>{eloFor=e.target.value;eloMsg='';settings(tab)};
   if($('#li'))$('#li').onclick=()=>lichessSignIn(eloFor);
+  all('[data-mode]',b=>b.onclick=()=>{const e=prof(eloFor).elos[b.dataset.site];e.mode=b.dataset.mode;Object.assign(e,shown(e.ratings,e.mode));save();pushElo().catch(()=>{});settings(tab)});
   all('[data-unlink]',b=>b.onclick=()=>{delete prof(eloFor).elos[b.dataset.unlink];save();pushElo().catch(()=>{});settings(tab)});
   if($('#verify'))$('#verify').onclick=async()=>{await startVerify(eloFor);settings(tab)};
   if($('#copy'))$('#copy').onclick=e=>navigator.clipboard?.writeText(e.currentTarget.textContent).then(()=>{eloMsg='Code copied.';settings(tab)}).catch(()=>{});
