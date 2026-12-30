@@ -254,6 +254,15 @@ html{background:var(--bg)}
   .keys{display:block;position:fixed;left:0;right:0;bottom:14px;text-align:center;font-size:.8rem;color:var(--mute);pointer-events:none;z-index:2}
   #clock{padding-bottom:44px}
 }
+@media (min-width:900px) and (pointer:fine){
+  .wrap{max-width:1280px}
+  .screen{padding-inline:40px}
+  .preset{padding-block:28px;font-size:1.6rem}
+  .swatches{grid-template-columns:repeat(7,1fr)}
+  #found{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:start}
+  #found>.note{grid-column:1/-1}
+  .lbhead,.lbrow{grid-template-columns:32px 44px minmax(0,1fr) 80px 130px 130px;gap:12px;padding-inline:16px}
+}
 /* phones: the two clocks run to the screen edges, with no strip above them */
 @media (pointer:coarse){
   body:has(#clock:not([hidden]))::before{display:none}
@@ -324,7 +333,7 @@ const title=t=>(t.trim()||'Hi, chess player').split(/\s+/).reduce((o,w)=>{o.html
 function home(){
   $('#home').innerHTML=`<div class="wrap"><div class="top"><span class="knight" aria-hidden="true">${S.piece}&#xFE0E;</span></div>
   <h1 aria-label="${esc(S.greet)}">${title(S.greet)}</h1><div class="note">Pick a time control. Minutes + seconds added per move.</div>
-  ${liveHere()?`<div class="banner"><div><b>Game in progress</b><small>${esc(nameOf(0))} vs ${esc(nameOf(1))} · ${G.tc}</small></div><button class="go" id="resume">Resume</button></div>`:''}
+  ${liveHere()?`<div class="banner"><div><b>Game in progress</b><small>${esc(G.names[0])} vs ${esc(G.names[1])} · ${G.tc}</small></div><button class="go" id="resume">Resume</button></div>`:''}
   ${S.rival&&S.seat.includes('gh:'+S.rival.gh)?`<div class="banner"><div><b>Challenge: ${esc(S.rival.name)}</b><small>They play ${S.seat[0]==='gh:'+S.rival.gh?'White':'Black'}. Pick a time.</small></div><button class="pill" id="unrival">Cancel</button></div>`:''}
   <button class="vs" data-go="players" aria-label="Change players"><span class="p">${avatar(prof(S.seat[0]),'W')}<span class="pn">${esc(nameOf(0))}${eloLine(0).map(t=>`<small>${t}</small>`).join('')}</span></span><b>vs</b><span class="p">${avatar(prof(S.seat[1]),'B')}<span class="pn">${esc(nameOf(1))}${eloLine(1).map(t=>`<small>${t}</small>`).join('')}</span></span></button>
   ${Object.entries(PRESETS).map(([k,v])=>`<h2>${k}</h2><div class="grid">${v.map(t=>`<button class="preset" data-t="${t}">${t}</button>`).join('')}</div>`).join('')}
@@ -398,8 +407,8 @@ function board(tab){
     if(!S.profiles.length)h='<p class="note">Add player profiles in Settings, then save games to rank them.</p>';
   }else if(tab==='live'){
     const past=S.games.slice(0,15).map(g=>doneCard(g.n,g.r===2?null:g.r,g.tc,g.at)).join('');
-    h=`<div class="cols"><section><h2>Live</h2><h3>This phone</h3>${liveHere()?matchCard([nameOf(0),nameOf(1)],G.tc,G.paused?'Paused':'Playing')+'<button class="go" id="resume2" style="width:100%">Resume</button>':'<p class="note">No game in progress.</p>'}<h3>Online</h3><div id="live"><p class="note">Loading…</p></div></section>
-      <section><h2>Finished</h2><h3>This phone</h3>${past||'<p class="note">No saved games yet.</p>'}<h3>Online</h3><div id="done"><p class="note">Loading…</p></div></section></div>`;
+    h=`<div class="cols"><section><h2>Live</h2><h3>This device</h3>${liveHere()?matchCard(G.names,G.tc,G.paused?'Paused':'Playing')+'<button class="go" id="resume2" style="width:100%">Resume</button>':'<p class="note">No game in progress.</p>'}<h3>Online</h3><div id="live"><p class="note">Loading…</p></div></section>
+      <section><h2>Finished</h2><h3>This device</h3>${past||'<p class="note">No saved games yet.</p>'}<h3>Online</h3><div id="done"><p class="note">Loading…</p></div></section></div>`;
   }else if(!SERVER){
     h='<p class="note">Online rankings are not set up yet.</p>';
   }else{
@@ -411,7 +420,7 @@ function board(tab){
     if(boardMsg)h+=`<p class="note">${esc(boardMsg)}</p>`;
     h='<h2>Online players</h2><p class="note" id="enote" role="status" hidden></p><div id="world"><p class="note">Loading…</p></div><h2>Your account</h2>'+h;
   }
-  el.innerHTML=`<div class="wrap"><h1 style="margin:0;font-size:2rem">Leaderboard</h1><div class="tabs">${[['local','This phone'],['online','Online'],['live','Live']].map(([k,n])=>`<button data-board="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}</div><div class="panel">${h}</div></div>`;
+  el.innerHTML=`<div class="wrap"><h1 style="margin:0;font-size:2rem">Leaderboard</h1><div class="tabs">${[['local','This device'],['online','Online'],['live','Live']].map(([k,n])=>`<button data-board="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}</div><div class="panel">${h}</div></div>`;
   show('board');
   if(slide)el.querySelector('.panel').animate([{transform:`translateX(${tab==='local'?-100:100}%)`},{transform:'none'}],{duration:360,easing:'cubic-bezier(.2,.8,.2,1)'});
   el.querySelectorAll('[data-board]').forEach(b=>b.onclick=()=>board(b.dataset.board));
@@ -468,11 +477,12 @@ async function refreshElo(){
   }
   return changed;
 }
-async function pushElo(){
+async function pushElo(unlinked){
   const p=prof(S.me);
   if(!S.session||!SERVER||!p)return;
   const accounts={};
   for(const [site,e] of Object.entries(p.elos||{}))accounts[site]={user:e.user,token:e.token,rating:e.rating,kind:e.kind,mode:e.mode};
+  if(!unlinked&&!Object.keys(accounts).length)return;
   const out=await api('/api/elo',{method:'POST',body:JSON.stringify({accounts})},S.session.access);
   /* the server's answer wins over what this phone remembers */
   const cc=p.elos?.chesscom;
@@ -576,7 +586,7 @@ function beat(){
 setInterval(beat,30000);
 function resume(){
   S.seat=[...G.seat];S.rival=G.rival;save();
-  show('clock');paint();
+  show('clock');paint();wake();
 }
 
 /* ---------- search and challenges ---------- */
@@ -703,7 +713,7 @@ function settings(tab){
   if($('#efor'))$('#efor').onchange=e=>{eloFor=e.target.value;eloMsg='';settings(tab)};
   if($('#li'))$('#li').onclick=()=>lichessSignIn(eloFor);
   all('[data-mode]',b=>b.onclick=()=>{const e=prof(eloFor).elos[b.dataset.site];e.mode=b.dataset.mode;Object.assign(e,shown(e.ratings,e.mode));save();pushElo().catch(()=>{});settings(tab)});
-  all('[data-unlink]',b=>b.onclick=()=>{delete prof(eloFor).elos[b.dataset.unlink];save();pushElo().catch(()=>{});settings(tab)});
+  all('[data-unlink]',b=>b.onclick=()=>{delete prof(eloFor).elos[b.dataset.unlink];save();pushElo(true).catch(()=>{});settings(tab)});
   if($('#verify'))$('#verify').onclick=async()=>{await startVerify(eloFor);settings(tab)};
   if($('#copy'))$('#copy').onclick=e=>navigator.clipboard?.writeText(e.currentTarget.textContent).then(()=>{eloMsg='Code copied.';settings(tab)}).catch(()=>{});
   if($('#check'))$('#check').onclick=async e=>{e.target.textContent='Checking…';await checkVerify(eloFor);if(lastTab==='elo'&&!el.hidden)settings(tab)};
@@ -827,7 +837,7 @@ function fmt(ms){
 }
 function newGame(tc){
   const [m,i]=tc.split('+').map(Number);
-  G={tc,inc:i*1000,t:[m*60000,m*60000],moves:[0,0],turn:null,last:0,paused:false,over:false,seat:[...S.seat],rival:S.rival};
+  G={tc,inc:i*1000,t:[m*60000,m*60000],moves:[0,0],turn:null,last:0,paused:false,over:false,seat:[...S.seat],names:[nameOf(0),nameOf(1)],rival:S.rival};
   clearInterval(timer);timer=setInterval(tick,50);closeModal();paint();wake();
 }
 function paint(){
